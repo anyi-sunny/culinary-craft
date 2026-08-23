@@ -1,8 +1,8 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Bookmark, ArrowRight, EyeOff, Globe } from "lucide-react";
-import { recipeTitle, isHearted, heartedByList, isOwner, isPublished, creatorName } from "../../../lib/recipeUtils";
+import { Bookmark, ArrowRight, Eye, EyeOff, Globe } from "lucide-react";
+import { recipeTitle, isHearted, heartedByList, isOwner, isPublished, creatorName, recipePath } from "../../../lib/recipeUtils";
 import { getPlaceholderGradient } from "../../../lib/imageUtils";
 import { TagOvals } from "../../tags/CategoryTags";
 import FadeImage from "../../FadeImage";
@@ -98,10 +98,29 @@ const RecipeCard = ({ recipe, onClick, onToggleHeart, onTogglePublish, userId })
                 )}
                 <TagOvals tags={recipe.tags} className="card-tags" />
                 <div className="card-footer">
-                    <span className="view-btn">
-                        View Recipe
-                        <ArrowRight size={15} strokeWidth={2.2} className="view-arrow" />
-                    </span>
+                    <div className="card-view-actions">
+                        <button
+                            className="card-preview-btn"
+                            title="Quick look in a popup"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onClick?.();
+                            }}
+                        >
+                            <Eye size={14} strokeWidth={2.2} />
+                            <span className="card-preview-label">Preview</span>
+                        </button>
+                        {/* Real link (not navigate()) so crawlers can follow it */}
+                        <Link
+                            className="view-btn"
+                            to={recipePath(recipe)}
+                            title="Open the full recipe page"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            Go to Recipe
+                            <ArrowRight size={15} strokeWidth={2.2} className="view-arrow" />
+                        </Link>
+                    </div>
                     {showPrivate && onTogglePublish && (
                         <button
                             className="card-publish-btn"
