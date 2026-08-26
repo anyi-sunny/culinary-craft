@@ -1,0 +1,529 @@
+/* Multi-Course Meal — saved meals render as small menu-cover rectangles;
+   opening one shows the menu itself (MealMenu). */
+
+.mcm-content {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+/* --- Menu covers --- */
+
+.mcm-covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 20px;
+}
+
+/* Portrait rectangle, proportioned like a small menu booklet. The barely
+   rounded corners are deliberate — a menu card, not a phone. */
+.mcm-cover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 26px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.mcm-cover-title {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+/* A saved meal: cream cover with a thin inner frame, like a menu card. */
+.mcm-cover-meal {
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow:
+    0 12px 28px rgba(34, 26, 19, 0.14),
+    0 2px 6px rgba(34, 26, 19, 0.08);
+  transition: box-shadow var(--transition-fast), transform var(--transition-fast),
+    border-color var(--transition-fast);
+}
+/* Card-stock shading: a dark gradient rising from the bottom-right
+   corner. An overlay, so it reads on any cover color. */
+.mcm-cover-meal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    315deg,
+    rgba(34, 26, 19, 0.18),
+    rgba(34, 26, 19, 0.06) 30%,
+    transparent 55%
+  );
+  pointer-events: none;
+}
+/* The shine: a skewed light streak that sweeps across once per hover. */
+.mcm-cover-meal::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -30%;
+  width: 45%;
+  background: linear-gradient(
+    105deg,
+    rgba(255, 253, 249, 0) 0%,
+    rgba(255, 253, 249, 0.5) 50%,
+    rgba(255, 253, 249, 0) 100%
+  );
+  transform: translateX(-120%) skewX(-18deg);
+  pointer-events: none;
+}
+.mcm-cover-meal:hover {
+  border-color: var(--accent);
+  box-shadow:
+    0 18px 38px rgba(34, 26, 19, 0.18),
+    0 3px 8px rgba(34, 26, 19, 0.08);
+  transform: translateY(-2px);
+}
+.mcm-cover-meal:hover::after {
+  animation: mcmShine 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes mcmShine {
+  from {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(340%) skewX(-18deg);
+  }
+}
+.mcm-cover-frame {
+  position: absolute;
+  inset: 10px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.mcm-cover-meal:hover .mcm-cover-frame {
+  border-color: var(--accent-soft);
+}
+
+/* A user-colored cover: light text and frame on the chosen background
+   (the palette is the profile avatar set — all deep enough for cream). */
+.mcm-cover-meal.colored {
+  border-color: rgba(34, 26, 19, 0.18);
+}
+.mcm-cover-meal.colored .mcm-cover-title {
+  color: var(--on-accent);
+}
+.mcm-cover-meal.colored .mcm-cover-frame {
+  border-color: rgba(255, 253, 249, 0.4);
+}
+.mcm-cover-meal.colored:hover .mcm-cover-frame {
+  border-color: rgba(255, 253, 249, 0.65);
+}
+
+.mcm-cover-skeleton {
+  background: var(--surface-2);
+  border-style: solid;
+  animation: mcmPulse 1.4s ease-in-out infinite;
+}
+@keyframes mcmPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.mcm-cover-new {
+  cursor: default;
+  border-style: dashed;
+  background: none;
+  color: var(--muted);
+}
+.mcm-cover-new .mcm-cover-title {
+  color: var(--muted);
+}
+.mcm-cover-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.mcm-note {
+  margin: 22px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* --- The opened menu --- */
+
+.menu-modal {
+  max-width: 640px;
+}
+
+.menu-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 0;
+}
+
+.menu-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.menu-undo:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.menu-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.menu-close:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.menu-paper {
+  padding: 10px 44px 44px;
+  overflow-y: auto;
+}
+
+.menu-head {
+  text-align: center;
+  margin-bottom: 26px;
+}
+.menu-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  line-height: 1.25;
+}
+.menu-servings {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.menu-rule {
+  display: block;
+  width: 56px;
+  height: 3px;
+  border-radius: 2px;
+  margin: 16px auto 0;
+  background: linear-gradient(90deg, var(--accent), #d29268);
+}
+
+.menu-save-error {
+  margin: 0 0 14px;
+  text-align: center;
+  color: var(--danger, #a4442f);
+  font-size: 0.88rem;
+}
+
+.menu-empty {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+/* --- Course groups: a named heading over each course's dishes --- */
+
+.menu-course-group + .menu-course-group {
+  margin-top: 18px;
+}
+.menu-course-heading {
+  margin: 0 0 2px;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* --- Course rows: title, leader line, chevron --- */
+
+.menu-course-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 2px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: var(--text);
+}
+.menu-course-title {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+/* The leader: a hairline running from the end of the title to the chevron. */
+.menu-course-leader {
+  flex: 1;
+  min-width: 24px;
+  border-bottom: 1px solid var(--border);
+  transform: translateY(-4px);
+  transition: border-color var(--transition-fast);
+}
+.menu-course-chevron {
+  align-self: center;
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform var(--transition-fast), color var(--transition-fast);
+}
+.menu-course-chevron.open {
+  transform: rotate(180deg);
+}
+.menu-course-row:hover .menu-course-chevron {
+  color: var(--accent);
+}
+.menu-course-row:hover .menu-course-leader {
+  border-color: var(--accent);
+}
+
+/* --- The dropped-down options: quiet, like a dish description --- */
+
+.menu-course-actions {
+  overflow: hidden;
+}
+.menu-course-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 26px;
+  padding: 2px 2px 16px;
+}
+
+.menu-action {
+  background: none;
+  border: none;
+  padding: 2px 0;
+  font-family: var(--font-body);
+  font-size: 0.86rem;
+  font-style: italic;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+.menu-action:hover {
+  color: var(--accent);
+}
+.menu-action-soon {
+  cursor: default;
+  opacity: 0.55;
+}
+.menu-action-soon:hover {
+  color: var(--muted);
+}
+
+/* --- Cover color picker --- */
+
+.menu-cover-colors {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 30px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.menu-cover-colors-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.menu-cover-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.menu-cover-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  transition: transform var(--transition-fast);
+}
+.menu-cover-swatch:hover {
+  transform: scale(1.12);
+}
+.menu-cover-swatch.selected {
+  border-color: var(--text);
+}
+/* The "no color" swatch: the default cream cover. */
+.menu-cover-swatch.default {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+.menu-cover-swatch.default.selected {
+  border-color: var(--text);
+}
+
+/* --- Recipe picker (replace a course) --- */
+
+.menu-picker-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.menu-picker-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+.menu-picker-back:hover {
+  color: var(--accent);
+}
+.menu-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.menu-picker-search input {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+.menu-picker-search input:focus {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.menu-picker-list {
+  max-height: 46vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.menu-picker-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 11px 8px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+.menu-picker-item:hover {
+  background: var(--accent-soft);
+}
+.menu-picker-title {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 500;
+  color: var(--text);
+}
+.menu-picker-byline {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.menu-picker-empty {
+  margin: 18px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .menu-paper {
+    padding: 10px 22px 30px;
+  }
+}
+
+/* --- Non-admin lock state --- */
+
+.mcm-locked-card {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 44px 36px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: 0 6px 24px rgba(34, 26, 19, 0.05);
+}
+
+.mcm-locked-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.mcm-locked-card h2 {
+  margin: 0 0 10px;
+  font-size: 1.45rem;
+}
+
+.mcm-locked-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.55;
+}

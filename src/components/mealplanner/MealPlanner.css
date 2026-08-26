@@ -1,0 +1,51 @@
+/* Meal Planner — placeholder shell while multi-meal planning is built out. */
+
+.mealplanner-body {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+}
+
+.mealplanner-card {
+  max-width: 460px;
+  padding: 44px 36px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: 0 6px 24px rgba(34, 26, 19, 0.05);
+}
+
+.mealplanner-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.mealplanner-card h2 {
+  margin: 0 0 10px;
+  font-size: 1.45rem;
+}
+
+.mealplanner-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.55;
+}
+
+.mealplanner-card .mealplanner-admin-note {
+  margin-top: 16px;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}

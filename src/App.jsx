@@ -13,6 +13,9 @@ import MyRecipes from './components/myrecipes/MyRecipes';
 import Favorites from './components/favorites/Favorites';
 import Inventory from './components/inventory/Inventory';
 import ShoppingList from './components/shopping/ShoppingList';
+import MealPlanner from './components/mealplanner/MealPlanner';
+import MultiCourseMeal from './components/meals/MultiCourseMeal';
+import CreateMeal from './components/meals/CreateMeal';
 import Profile from './components/profile/Profile';
 import PublicProfile from './components/profile/PublicProfile';
 import { ProfileProvider } from './components/profile/ProfileProvider';
@@ -50,6 +53,9 @@ function AnimatedRoutes() {
         <Route path="/favorites" element={<Favorites />} />
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/shopping-list" element={<ShoppingList />} />
+        <Route path="/meal-planner" element={<MealPlanner />} />
+        <Route path="/multi-course-meal" element={<MultiCourseMeal />} />
+        <Route path="/create-meal" element={<CreateMeal />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/chef/:username" element={<PublicProfile />} />
       </Routes>

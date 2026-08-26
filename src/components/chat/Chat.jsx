@@ -18,8 +18,8 @@ import { usePageMeta } from '../../lib/usePageMeta';
 import { useAuthModal } from '../auth/authModalContext';
 import IngredientSelector from './IngredientSelector';
 import Paywall from '../Paywall';
-import RecipeSavedModal from '../ads/RecipeSavedModal';
 import PreviewBanner from '../previews/PreviewBanner';
+import ThinkingVerb from '../ThinkingVerb';
 import { DEMO_CHAT_MESSAGES } from '../../lib/demoData';
 
 // Styling Imports
@@ -66,71 +66,6 @@ const normalizeFlatLines = (text) =>
         .map((line) => (line.startsWith('- ') || line.endsWith(':') ? line : `- ${line}`))
         .join('\n');
 
-// Kitchen verbs typed out one letter at a time while the assistant thinks.
-const THINKING_VERBS = [
-    'Tasting', 'Mixing', 'Kneading', 'Whisking', 'Baking',
-    'Simmering', 'Steaming', 'Mincing', 'Chopping', 'Dicing',
-    'Searing', 'Stirring', 'Tossing', 'Shaking', 'Combining',
-];
-
-const TYPE_MS = 65;        // per typed letter
-const ERASE_MS = 28;       // per erased letter
-const HOLD_MS = 1600;      // fully-typed word lingers
-const BETWEEN_WORDS_MS = 220;
-
-function ThinkingVerb() {
-    const [text, setText] = useState('');
-
-    useEffect(() => {
-        // Fresh shuffle per thinking spell, so the order feels random but
-        // never repeats a verb until the whole deck has been dealt.
-        const deck = [...THINKING_VERBS];
-        for (let i = deck.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [deck[i], deck[j]] = [deck[j], deck[i]];
-        }
-
-        let wordIdx = 0;
-        let charIdx = 0;
-        let erasing = false;
-        let timer;
-
-        const tick = () => {
-            const word = deck[wordIdx % deck.length];
-            if (!erasing) {
-                charIdx += 1;
-                setText(word.slice(0, charIdx));
-                if (charIdx < word.length) {
-                    timer = setTimeout(tick, TYPE_MS);
-                } else {
-                    erasing = true;
-                    timer = setTimeout(tick, HOLD_MS);
-                }
-            } else {
-                charIdx -= 1;
-                setText(word.slice(0, charIdx));
-                if (charIdx > 0) {
-                    timer = setTimeout(tick, ERASE_MS);
-                } else {
-                    erasing = false;
-                    wordIdx += 1;
-                    timer = setTimeout(tick, BETWEEN_WORDS_MS);
-                }
-            }
-        };
-
-        timer = setTimeout(tick, BETWEEN_WORDS_MS);
-        return () => clearTimeout(timer);
-    }, []);
-
-    return (
-        <span className="thinking-verb">
-            {text}
-            <span className="thinking-caret" aria-hidden="true" />
-        </span>
-    );
-}
-
 function Chat() {
   usePageMeta({
     title: 'Create a Recipe',
@@ -160,9 +95,6 @@ function Chat() {
     const [messages, setMessages] = useState([]);
     const [activeRecipeId, setActiveRecipeId] = useState(null);
     const [quotaExceeded, setQuotaExceeded] = useState(false);
-    // Set after a successful save: shows the "Recipe Saved!" ad interstitial,
-    // and its Continue button carries this id to the detail page.
-    const [savedRecipePath, setSavedRecipePath] = useState(null);
 
     // Ingredient selector state
     const [showIngredientSelector, setShowIngredientSelector] = useState(false);
@@ -676,10 +608,8 @@ function Chat() {
             // The conversation reached its goal — drop the cached transcript.
             clearChatCache();
 
-            // Show the saved confirmation (with ad) first; its Continue button
-            // navigates to the recipe detail page.
             setIsConfirmingSave(false);
-            setSavedRecipePath(recipePath(savedRecipe));
+            navigate(recipePath(savedRecipe));
         } catch (err) {
             console.error("Commit Save Error:", err);
             alert("Final save failed.");
@@ -931,11 +861,6 @@ function Chat() {
                 </div>
             )}
 
-            {savedRecipePath && (
-                <RecipeSavedModal
-                    onContinue={() => navigate(savedRecipePath)}
-                />
-            )}
         </SplashTransition>
     );
 }

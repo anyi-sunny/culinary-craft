@@ -120,57 +120,16 @@ a.view-btn:hover {
   color: var(--accent-hover);
 }
 
-/* Preview (modal) + Full Recipe (detail page) pair in the footer */
-.card-view-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-}
-
-/* Outline twin of the modal's View Full Recipe button: the same
-   terracotta-to-brass gradient, drawn on the border (padding-box/border-box
-   layering — border-image can't round corners) and clipped into the text.
-   The icon is an SVG stroke that background-clip can't paint, so it takes
-   the gradient's start color and blends in at the left edge. */
-.card-preview-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background:
-    linear-gradient(var(--surface), var(--surface)) padding-box,
-    linear-gradient(120deg, var(--accent), #c98f2d) border-box;
-  color: var(--accent);
+/* Preview chip: same frosted look as the save chip, opposite corner. */
+.card-eye {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 600;
-  letter-spacing: 0.01em;
-  cursor: pointer;
-  transition: color var(--transition-fast), filter var(--transition-fast);
-}
-
-.card-preview-label {
-  background: linear-gradient(120deg, var(--accent), #c98f2d);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.card-preview-btn:hover {
-  color: var(--accent-hover);
-  background:
-    linear-gradient(rgba(185, 102, 63, 0.07), rgba(185, 102, 63, 0.07))
-      padding-box,
-    linear-gradient(var(--surface), var(--surface)) padding-box,
-    linear-gradient(120deg, var(--accent-hover), #b37e24) border-box;
-}
-
-.card-preview-btn:hover .card-preview-label {
-  background: linear-gradient(120deg, var(--accent-hover), #b37e24);
-  -webkit-background-clip: text;
-  background-clip: text;
+  letter-spacing: 0.02em;
 }
 
 /* Bottom row of the card: the view affordance, plus the owner's publish
@@ -212,11 +171,12 @@ a.view-btn:hover {
   box-shadow: 0 4px 12px rgba(63, 109, 84, 0.28);
 }
 
-/* Quiet marker so an owner can tell at a glance which recipes are private. */
+/* Quiet marker so an owner can tell at a glance which recipes are private.
+   Sits to the right of the preview eye chip, which owns the corner. */
 .card-private-badge {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: 15px;
+  left: 92px;
   display: inline-flex;
   align-items: center;
   gap: 5px;

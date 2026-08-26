@@ -314,7 +314,7 @@ export default function RecipeDetail() {
   // Changing the serving size is open to everyone: the adjustment is
   // temporary and never touches the original recipe.
   const adjustServingsItem = {
-    label: 'Try Different Serving Size',
+    label: 'Adjust for Different Serving Size',
     icon: Users,
     onClick: () => {
       if (!userId) {

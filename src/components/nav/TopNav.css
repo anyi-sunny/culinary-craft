@@ -127,6 +127,31 @@
   opacity: 0.55;
 }
 
+/* Admin-gated links mid-rollout: visible to everyone, clickable by no one
+   but the admin (unlike auth locks, which open the login modal). */
+.topnav-link.nav-inert,
+.drawer-link.nav-inert {
+  cursor: default;
+  opacity: 0.55;
+}
+.topnav-link.nav-inert:hover {
+  color: inherit;
+  background: none;
+}
+.nav-dropdown-item.nav-inert {
+  cursor: default;
+  opacity: 0.55;
+}
+.nav-dropdown-item.nav-inert:hover {
+  color: inherit;
+  background: none;
+  padding-left: 12px;
+}
+.drawer-link.nav-inert:hover {
+  background: none;
+  padding-left: 14px;
+}
+
 /* Dropdown */
 .nav-dropdown {
   position: relative;

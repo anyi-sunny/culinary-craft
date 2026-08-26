@@ -93,13 +93,14 @@ export default function PublicProfileView({ profile }) {
                 </p>
             </section>
 
-            {/* Their five most-saved recipes (plus a supporting ad). When no
-                recipe has a save yet, only the ad shows — no empty-state
-                filler on someone's public page. */}
+            {/* Their five most-saved recipes (plus a supporting ad). The ad
+                only renders alongside real recipes — an ad on an otherwise
+                empty profile violates AdSense's "screens without
+                publisher-content" policy. */}
             {topSaved.length > 0 && (
                 <h2 className="public-profile-heading">Most Saved Recipes</h2>
             )}
-            {!loading && (
+            {!loading && topSaved.length > 0 && (
                 <div className="recipe-grid public-profile-grid">
                     {topSaved.map((recipe) => (
                         <RecipeCard

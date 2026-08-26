@@ -1,0 +1,744 @@
+/* Create a Multi-Course Meal — the slide-by-slide builder, its loading
+   view, and the final full-page menu card. */
+
+.cm-wizard {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px 24px 40px;
+  box-sizing: border-box;
+}
+
+/* Progress dots */
+.cm-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.cm-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+  transition: background var(--transition-fast), transform var(--transition-fast);
+}
+.cm-dot.active {
+  background: var(--accent);
+  transform: scale(1.25);
+}
+.cm-dot.done {
+  background: #d29268;
+}
+
+/* Slide frame — chromeless, one with the page; sized by its content
+   (overflow only clips the horizontal slide transition). */
+.cm-slide-frame {
+  padding: 18px 4px 6px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.cm-slide-body h2 {
+  margin: 0 0 8px;
+  font-size: 1.4rem;
+  text-align: center;
+}
+.cm-hint {
+  margin: 0 0 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+/* Slide nav */
+.cm-nav {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 18px;
+}
+.cm-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast),
+    background var(--transition-fast), opacity var(--transition-fast);
+}
+.cm-nav-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cm-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.cm-nav-next:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.cm-nav-next:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+
+/* --- Slide 1: course count --- */
+.cm-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 26px;
+}
+.cm-count-input {
+  width: 90px;
+  padding: 12px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+}
+.cm-count-input:disabled {
+  opacity: 0.45;
+}
+/* Clean accent-bordered checkbox (Surprise Me / Include a beverage). */
+.cm-fancy-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+  margin-bottom: 14px;
+}
+.cm-fancy-check input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.cm-fancy-box {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border: 2px solid var(--accent);
+  border-radius: 5px;
+  color: var(--on-accent);
+  background: transparent;
+  transition: background var(--transition-fast);
+  box-sizing: border-box;
+}
+.cm-fancy-check input:checked + .cm-fancy-box {
+  background: var(--accent);
+}
+.cm-fancy-check input:focus-visible + .cm-fancy-box {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.cm-fancy-title {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--text);
+}
+.cm-fancy-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+/* The follow-up beverage checkbox, indented under Surprise Me. */
+.cm-fancy-follow {
+  margin-left: 32px;
+  overflow: hidden;
+}
+
+/* Surprise Me on: the selection stays visible but clearly out of play. */
+.cm-course-content {
+  transition: opacity var(--transition-fast), filter var(--transition-fast);
+}
+.cm-course-content.cm-muted {
+  opacity: 0.35;
+  filter: saturate(0.4);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* --- Slide 2: recipe source (single-choice radio bubbles) --- */
+.cm-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 14px;
+}
+.cm-radio-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 2px;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+.cm-radio {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  box-sizing: border-box;
+}
+.cm-radio-option:hover .cm-radio {
+  border-color: var(--accent);
+}
+/* The filled bubble: accent ring with an inset dot. */
+.cm-radio-option.selected .cm-radio {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 3.5px var(--surface);
+  background: var(--accent);
+}
+.cm-radio-title {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.02rem;
+  color: var(--text);
+  margin-bottom: 3px;
+  transition: color var(--transition-fast);
+}
+.cm-radio-option.selected .cm-radio-title {
+  color: var(--accent);
+}
+.cm-radio-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+/* The include-search always sits under the "generate" option, indented to
+   its text column. */
+.cm-include {
+  margin: -6px 0 0 34px;
+}
+.cm-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.cm-search input {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+.cm-search input:focus {
+  border: none !important;
+  box-shadow: none !important;
+}
+.cm-search-results {
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  overflow: hidden;
+}
+.cm-search-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 14px;
+  background: var(--surface);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+.cm-search-result:last-child {
+  border-bottom: none;
+}
+.cm-search-result:hover {
+  background: var(--accent-soft);
+}
+.cm-result-byline {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.cm-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.cm-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 12px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(185, 102, 63, 0.25);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+.cm-tag-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.cm-tag-x:hover {
+  color: var(--accent);
+  background: rgba(185, 102, 63, 0.12);
+}
+
+/* --- Slide 3: restrictions --- */
+.cm-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 16px;
+  margin: 4px 0 18px;
+}
+.cm-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.92rem;
+  cursor: pointer;
+  padding: 4px 2px;
+}
+.cm-check input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.cm-other .cm-hint {
+  text-align: left;
+  margin-bottom: 8px;
+}
+.cm-text-input {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 0.92rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  box-sizing: border-box;
+}
+/* Text input with an Add button on its right end (avoid-ingredients). */
+.cm-add-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.cm-add-input-row .cm-text-input {
+  flex: 1;
+}
+.cm-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast),
+    opacity var(--transition-fast);
+}
+.cm-add-btn:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.cm-add-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.cm-other .cm-tags {
+  margin-top: 12px;
+}
+
+/* --- Slide 4: course types --- */
+.cm-course-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+.cm-course-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 4px;
+}
+/* Rows without a drag handle indent to keep the names in one column. */
+.cm-course-row:not(.cm-course-row-draggable) {
+  padding-left: 29px;
+}
+.cm-course-name {
+  flex: 1;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.cm-course-divider {
+  border-top: 1px solid var(--border);
+  margin: 8px 0;
+}
+.cm-reorder-group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cm-course-row-draggable {
+  position: relative;
+  border-radius: var(--radius-sm, 8px);
+}
+.cm-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  opacity: 0.7;
+  cursor: grab;
+  touch-action: none;
+}
+.cm-drag-handle:active {
+  cursor: grabbing;
+}
+.cm-course-row-draggable:hover .cm-drag-handle {
+  opacity: 1;
+  color: var(--accent);
+}
+.cm-stepper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cm-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast),
+    opacity var(--transition-fast);
+}
+.cm-step-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cm-step-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.cm-step-count {
+  min-width: 20px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.cm-add-course {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  background: none;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.cm-add-course:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.cm-add-course-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cm-add-course-row .cm-text-input {
+  flex: 1;
+}
+.cm-add-cancel {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.cm-add-cancel:hover {
+  color: var(--text);
+}
+
+/* --- Slide 5: context --- */
+.cm-textarea {
+  width: 100%;
+  padding: 12px 14px;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  line-height: 1.55;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+/* --- Slide 6: review --- */
+.cm-review {
+  margin: 0 0 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cm-review-row dt {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+.cm-review-row dd {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.cm-create-btn {
+  display: block;
+  margin: 0 auto;
+  min-width: 160px;
+}
+
+/* --- Loading --- */
+.cm-loading {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 80px 24px;
+}
+.cm-loading-logo {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  filter: brightness(0) invert(12%) sepia(100%) saturate(200%) hue-rotate(-20deg) brightness(75%);
+  animation: cmPulse 2.6s ease-in-out infinite;
+}
+.cm-loading .thinking-verb {
+  font-size: 1.15rem;
+  justify-content: center;
+}
+.cm-loading-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@keyframes cmPulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+/* --- The formed menu (full page, not a modal) --- */
+.cm-result {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 30px 24px 40px;
+  box-sizing: border-box;
+}
+.cm-menu-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow:
+    0 12px 28px rgba(34, 26, 19, 0.14),
+    0 2px 6px rgba(34, 26, 19, 0.08);
+  padding: 48px 52px 52px;
+  box-sizing: border-box;
+}
+.cm-menu-card .menu-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.cm-title-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.cm-title-edit:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.cm-title-input {
+  width: 100%;
+  max-width: 420px;
+  padding: 8px 12px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  box-sizing: border-box;
+}
+.cm-menu-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 2px;
+}
+.cm-menu-dish {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.cm-menu-dish.pending {
+  color: var(--muted);
+  font-style: italic;
+  font-weight: 400;
+}
+.cm-menu-surprise {
+  margin: 6px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-style: italic;
+  font-size: 0.98rem;
+}
+/* Beverages: their own section of the menu, set off from the courses. */
+.cm-menu-beverages {
+  margin-top: 34px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+/* Collected-data inspector (testing aid while the agent isn't wired up) */
+.cm-data {
+  margin-top: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--surface);
+}
+.cm-data summary {
+  padding: 11px 16px;
+  font-size: 0.88rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.cm-data pre {
+  margin: 0;
+  padding: 4px 16px 16px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+/* --- Non-admin lock --- */
+.cm-locked {
+  max-width: 460px;
+  margin: 20px auto 0;
+  padding: 44px 36px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: 0 6px 24px rgba(34, 26, 19, 0.05);
+}
+.cm-locked-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.cm-locked h2 {
+  margin: 0 0 10px;
+  font-size: 1.45rem;
+}
+.cm-locked p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.55;
+}
+
+@media (max-width: 640px) {
+  .cm-slide-frame {
+    padding: 14px 2px 6px;
+  }
+  .cm-include {
+    margin-left: 0;
+  }
+  .cm-menu-card {
+    padding: 34px 24px 38px;
+  }
+}

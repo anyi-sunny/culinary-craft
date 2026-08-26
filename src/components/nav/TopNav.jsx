@@ -5,6 +5,7 @@ import { useAuthenticator } from "@aws-amplify/ui-react";
 import { X, Lock, ChevronDown } from "lucide-react";
 import AccountWidget from "../auth/AccountWidget";
 import { useAuthModal } from "../auth/authModalContext";
+import { useProfile } from "../profile/profileContext";
 import "./TopNav.css";
 
 // Group entries (with `children`) render as dropdowns. The rule: a group
@@ -13,10 +14,14 @@ import "./TopNav.css";
 // No "Home" entry — the brand title on the left already navigates to "/".
 const NAV_ITEMS = [
     {
-        label: "Create Recipe",
+        label: "Create",
         children: [
-            { label: "Build & Refine", path: "/chat" },
-            { label: "Upload & Save", path: "/upload-recipe", auth: true },
+            // admin: mid-rollout — locked and inert for non-admins.
+            // The slide-by-slide meal builder; browsing meals lives in
+            // Recipe Book.
+            { label: "Multi-Course Meal", path: "/create-meal", admin: true },
+            { label: "Build & Refine a Recipe", path: "/chat" },
+            { label: "Upload & Save a Recipe", path: "/upload-recipe", auth: true },
         ],
     },
     {
@@ -24,6 +29,7 @@ const NAV_ITEMS = [
         children: [
             { label: "Explore", path: "/explore" },
             { label: "All", path: "/explore/all" },
+            { label: "Multi-Course Meals", path: "/multi-course-meal", admin: true },
             { label: "Saved", path: "/favorites", auth: true },
             { label: "My Creations", path: "/my-recipes", auth: true },
         ],
@@ -32,6 +38,9 @@ const NAV_ITEMS = [
     // a login prompt instead of the nav blocking navigation outright.
     { label: "Inventory", path: "/inventory", auth: true, preview: true },
     { label: "Shopping List", path: "/shopping-list", auth: true, preview: true },
+    // admin: mid-rollout feature — everyone sees the link, but it's locked
+    // and inert for anyone whose profile isn't flagged admin server-side.
+    { label: "Meal Planner", path: "/meal-planner", admin: true },
     // The blog is the About page's second tab, so /blog and every post under
     // it should keep this link lit.
     { label: "About", path: "/about", activePrefixes: ["/blog"] },
@@ -57,6 +66,11 @@ export default function TopNav({ title = "Culinary Craft", overlay = false }) {
     const { authStatus } = useAuthenticator((ctx) => [ctx.authStatus]);
     const { requireLogin } = useAuthModal();
     const isAuthed = authStatus === "authenticated";
+    const { profile } = useProfile();
+    const isAdmin = Boolean(profile?.isAdmin);
+    // Unlike auth-gated links (which open the login modal), admin-gated
+    // links are simply inert for everyone but the admin.
+    const isAdminLocked = (link) => link.admin && !isAdmin;
     const groupRefs = useRef({});
 
     // Collapse to the hamburger by measurement, not a fixed breakpoint: the
@@ -177,6 +191,7 @@ export default function TopNav({ title = "Culinary Craft", overlay = false }) {
     }, [openGroup]);
 
     const go = (link) => {
+        if (isAdminLocked(link)) return;
         setOpen(false);
         setOpenGroup(null);
         if (link.auth && !isAuthed && !link.preview) {
@@ -245,11 +260,11 @@ export default function TopNav({ title = "Culinary Craft", overlay = false }) {
                                                     transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                                                 >
                                                     {item.children.map((child) => {
-                                                        const locked = child.auth && !isAuthed;
+                                                        const locked = isAdminLocked(child) || (child.auth && !isAuthed);
                                                         return (
                                                             <button
                                                                 key={child.label}
-                                                                className={`nav-dropdown-item${isChildActive(child) ? " active" : ""}`}
+                                                                className={`nav-dropdown-item${isChildActive(child) ? " active" : ""}${isAdminLocked(child) ? " nav-inert" : ""}`}
                                                                 onClick={() => go(child)}
                                                             >
                                                                 <span>{child.label}</span>
@@ -264,11 +279,11 @@ export default function TopNav({ title = "Culinary Craft", overlay = false }) {
                                 );
                             }
 
-                            const locked = item.auth && !isAuthed;
+                            const locked = isAdminLocked(item) || (item.auth && !isAuthed);
                             return (
                                 <button
                                     key={item.path}
-                                    className={`topnav-link${isItemActive(item) ? " active" : ""}`}
+                                    className={`topnav-link${isItemActive(item) ? " active" : ""}${isAdminLocked(item) ? " nav-inert" : ""}`}
                                     onClick={() => go(item)}
                                 >
                                     {item.label}
@@ -342,11 +357,11 @@ export default function TopNav({ title = "Culinary Craft", overlay = false }) {
                                                             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                                                         >
                                                             {item.children.map((child) => {
-                                                                const locked = child.auth && !isAuthed;
+                                                                const locked = isAdminLocked(child) || (child.auth && !isAuthed);
                                                                 return (
                                                                     <button
                                                                         key={child.label}
-                                                                        className={`drawer-link drawer-sublink${isChildActive(child) ? " active" : ""}`}
+                                                                        className={`drawer-link drawer-sublink${isChildActive(child) ? " active" : ""}${isAdminLocked(child) ? " nav-inert" : ""}`}
                                                                         onClick={() => go(child)}
                                                                     >
                                                                         <span>{child.label}</span>
@@ -365,11 +380,11 @@ export default function TopNav({ title = "Culinary Craft", overlay = false }) {
                                         );
                                     }
 
-                                    const locked = item.auth && !isAuthed;
+                                    const locked = isAdminLocked(item) || (item.auth && !isAuthed);
                                     return (
                                         <button
                                             key={item.path}
-                                            className={`drawer-link${isItemActive(item) ? " active" : ""}`}
+                                            className={`drawer-link${isItemActive(item) ? " active" : ""}${isAdminLocked(item) ? " nav-inert" : ""}`}
                                             onClick={() => go(item)}
                                         >
                                             <span>{item.label}</span>
