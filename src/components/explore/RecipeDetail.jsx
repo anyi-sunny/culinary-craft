@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuthenticator } from '@aws-amplify/ui-react';
-import { Bookmark, Package, Pencil, Sparkles, Trash2, Copy, ChefHat, Camera, MessageSquare, Users, EyeOff, Globe, Link2, Check } from 'lucide-react';
+import { Bookmark, Package, Pencil, Sparkles, Trash2, Copy, ChefHat, Camera, Clock, MessageSquare, Users, EyeOff, Globe, Link2, Check } from 'lucide-react';
 import SplashTransition from '../SplashTransition';
 import TopNav from '../nav/TopNav';
 import RecipeActionsMenu from './RecipeActionsMenu';
@@ -14,7 +14,7 @@ import { useAuthModal } from '../auth/authModalContext';
 import { saveRecipe } from '../../lib/db';
 import { sanitizeInput, sanitizeObject } from '../../lib/sanitizer';
 import { normalizeTags } from '../../lib/categories';
-import { isPublished, creatorName, recipePath } from '../../lib/recipeUtils';
+import { isPublished, creatorName, recipePath, formatCookTime, stepTimesTotal } from '../../lib/recipeUtils';
 import { normalizeServings, formatServings } from '../../lib/servings';
 import { TagOvals, CategoryChecklist } from '../tags/CategoryTags';
 import { getPlaceholderGradient, uploadImageToS3, validateImage } from '../../lib/imageUtils';
@@ -26,6 +26,7 @@ import PhaseEditor from '../recipes/PhaseEditor';
 import { recipeMetaDescription, recipeJsonLd } from '../../lib/seo';
 import JsonLd from '../seo/JsonLd';
 import ConsultInventoryModal from './modal/ConsultInventoryModal';
+import { usePublishPrompt } from '../publish/usePublishPrompt';
 import UpdateInventoryModal from '../inventory/UpdateInventoryModal';
 import { fetchInventoryItems } from '../../lib/inventoryApiClient';
 import './RecipeDetail.css';
@@ -66,6 +67,29 @@ export default function RecipeDetail() {
   const [commentsFocus, setCommentsFocus] = useState(null);
   const finishPhotoRef = useRef(null);
   const { requireLogin } = useAuthModal();
+
+  // Publish/hide with the shared context prompt: publishing opens the
+  // optional-context modal, hiding passes straight through (context kept).
+  const applyPublish = async (r, next, context) => {
+    const ok = await togglePublish(r, next, context);
+    if (!ok) {
+      alert(next ? 'Could not publish this recipe.' : 'Could not hide this recipe.');
+      return false;
+    }
+    // The page reads from the shared list, which the hook already updated
+    // optimistically; keep any local edit shadow in sync too.
+    setLocalEdits((prev) =>
+      prev
+        ? {
+            ...prev,
+            published: next,
+            ...(context !== undefined && { context: context || undefined }),
+          }
+        : prev
+    );
+    return true;
+  };
+  const { requestTogglePublish, publishPrompt } = usePublishPrompt(applyPublish);
 
   // Derive the recipe from the shared list instead of mirroring it in state.
   // The URL param is the recipe's slug on new links, the raw recipeId on
@@ -155,16 +179,7 @@ export default function RecipeDetail() {
     copyResetRef.current = setTimeout(() => setLinkCopied(false), 1600);
   };
 
-  const handleTogglePublish = async (next) => {
-    const ok = await togglePublish(recipe, next);
-    if (!ok) {
-      alert(next ? 'Could not publish this recipe.' : 'Could not hide this recipe.');
-      return;
-    }
-    // The page reads from the shared list, which the hook already updated
-    // optimistically; keep any local edit shadow in sync too.
-    setLocalEdits((prev) => (prev ? { ...prev, published: next } : prev));
-  };
+  const handleTogglePublish = (next) => requestTogglePublish(recipe, next);
 
   // Saving an adjusted copy creates a brand-new recipe; refetch so the
   // detail page can resolve it, and drop any stale local edit shadow.
@@ -202,7 +217,7 @@ export default function RecipeDetail() {
 
   const handleSaveEdit = async () => {
     // Sanitize recipe fields before saving
-    const sanitized = sanitizeObject(editData, ['title', 'ingredients', 'instructions', 'notes']);
+    const sanitized = sanitizeObject(editData, ['title', 'ingredients', 'instructions', 'notes', 'context']);
     const finalItem = {
       ...sanitized,
       recipeId: recipe.recipeId,
@@ -377,6 +392,7 @@ export default function RecipeDetail() {
         />
       )}
 
+      {publishPrompt}
       <div className="page">
         <TopNav />
         <div className="recipe-detail-container fade-in">
@@ -515,6 +531,15 @@ export default function RecipeDetail() {
                     onChange={(e) => setEditData({ ...editData, title: sanitizeInput(e.target.value) })}
                   />
                 </div>
+                <div className="form-group">
+                  <label>Context (shown above the recipe)</label>
+                  <textarea
+                    rows={3}
+                    value={editData.context || ''}
+                    placeholder="The story behind this recipe, the occasion, what makes it yours..."
+                    onChange={(e) => setEditData({ ...editData, context: e.target.value })}
+                  />
+                </div>
                 {editPhases && (
                   <PhaseEditor phases={editPhases} onChange={setEditPhases} />
                 )}
@@ -563,6 +588,15 @@ export default function RecipeDetail() {
               </div>
             ) : (
               <div className="recipe-detail-view">
+                {recipe.context && (
+                  <p className="recipe-detail-context">{recipe.context}</p>
+                )}
+                {formatCookTime(stepTimesTotal(recipe)) && (
+                  <p className="recipe-cook-time">
+                    <Clock size={15} strokeWidth={2} /> About{' '}
+                    {formatCookTime(stepTimesTotal(recipe))}
+                  </p>
+                )}
                 <div className="recipe-detail-section">
                   <h2>Ingredients</h2>
                   <RecipeParts groups={parts.ingredients} emptyText="No ingredients listed" />

@@ -9,12 +9,12 @@
   box-sizing: border-box;
 }
 
-/* Progress dots */
+/* Progress dots — centered between Back and Next */
 .cm-dots {
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 8px;
-  margin-bottom: 22px;
 }
 .cm-dot {
   width: 8px;
@@ -31,12 +31,15 @@
   background: #d29268;
 }
 
-/* Slide frame — chromeless, one with the page; sized by its content
-   (overflow only clips the horizontal slide transition). */
+/* Slide frame — chromeless, one with the page; sized by its content.
+   No overflow clipping here: it would cut off the course dropdown's
+   floating panel. The page clips the slide transition's x-bleed instead. */
 .cm-slide-frame {
   padding: 18px 4px 6px;
   box-sizing: border-box;
-  overflow: hidden;
+}
+.cm-page {
+  overflow-x: hidden;
 }
 .cm-slide-body h2 {
   margin: 0 0 8px;
@@ -51,11 +54,18 @@
   line-height: 1.5;
 }
 
-/* Slide nav */
+/* Slide nav: Back on the left, dots in the middle, Next on the right
+   (an invisible spacer holds Next's place on the last slide so the dots
+   stay centered). */
 .cm-nav {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 14px;
   margin-top: 18px;
+}
+.cm-nav-spacer {
+  width: 96px;
 }
 .cm-nav-btn {
   display: inline-flex;
@@ -403,6 +413,22 @@
   gap: 4px;
   margin-bottom: 16px;
 }
+/* Column caption sitting over the plus/minus steppers. */
+.cm-course-list-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 4px 2px;
+}
+.cm-course-list-label {
+  width: 96px; /* matches the stepper: 26 + 12 + 20 + 12 + 26 */
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 .cm-course-row {
   display: flex;
   align-items: center;
@@ -520,6 +546,123 @@
   color: var(--text);
 }
 
+/* --- Assign slide: recipe rows with a course dropdown --- */
+.cm-assign-list {
+  display: flex;
+  flex-direction: column;
+}
+.cm-assign-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.cm-assign-row:last-child {
+  border-bottom: none;
+}
+.cm-assign-title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+/* Custom course dropdown: pill trigger + floating option panel (native
+   select panels are unstylable browser chrome). */
+.cm-select {
+  position: relative;
+  flex-shrink: 0;
+}
+.cm-select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px 9px 16px;
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 1px 3px rgba(34, 26, 19, 0.05);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.cm-select-btn:hover,
+.cm-select-btn.open {
+  border-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(185, 102, 63, 0.14);
+}
+.cm-select-chevron {
+  color: var(--accent);
+  transition: transform var(--transition-fast);
+}
+.cm-select-chevron.open {
+  transform: rotate(180deg);
+}
+.cm-select-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  min-width: 178px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  box-shadow: var(--shadow-lg, 0 12px 32px rgba(34, 26, 19, 0.16));
+  animation: cmSelectPop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes cmSelectPop {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.cm-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  text-align: left;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.cm-select-option:hover {
+  background: var(--surface-2);
+}
+.cm-select-option.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+/* Not enough dish slots for the pinned recipes. */
+.cm-course-warning {
+  margin: 12px 0 0;
+  text-align: center;
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-style: italic;
+}
+
 /* --- Slide 5: context --- */
 .cm-textarea {
   width: 100%;
@@ -600,6 +743,29 @@
   padding: 30px 24px 40px;
   box-sizing: border-box;
 }
+/* With the View/Change panel open, the card and panel sit side by side. */
+.cm-result--panel {
+  max-width: 1100px;
+}
+.cm-result-spread {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+.cm-result--panel .cm-result-spread {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+/* Narrow: the open panel replaces the menu card (one window at a time);
+   its back arrow — shown by the shared 860px rules — returns to the menu. */
+@media (max-width: 860px) {
+  .cm-result--panel .cm-result-spread {
+    grid-template-columns: 1fr;
+  }
+  .cm-result--panel .cm-result-spread .cm-menu-card {
+    display: none;
+  }
+}
 .cm-menu-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -646,12 +812,6 @@
   color: var(--text);
   box-sizing: border-box;
 }
-.cm-menu-row {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 12px 2px;
-}
 .cm-menu-dish {
   font-family: var(--font-display);
   font-size: 1.08rem;
@@ -663,6 +823,60 @@
   font-style: italic;
   font-weight: 400;
 }
+.cm-result-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+/* --- Plan review (the Menu Director's proposal) --- */
+.cm-plan-message {
+  margin-bottom: 22px;
+  padding: 18px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.cm-plan-message p {
+  margin: 0 0 10px;
+}
+.cm-plan-message p:last-child {
+  margin-bottom: 0;
+}
+.cm-plan-dish {
+  padding: 10px 2px;
+  text-align: center;
+}
+.cm-plan-badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  vertical-align: 2px;
+}
+.cm-plan-badge.new {
+  border-color: rgba(185, 102, 63, 0.4);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.cm-plan-brief {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  font-style: italic;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
 .cm-menu-surprise {
   margin: 6px 0 0;
   text-align: center;
@@ -675,27 +889,6 @@
   margin-top: 34px;
   padding-top: 24px;
   border-top: 1px solid var(--border);
-}
-
-/* Collected-data inspector (testing aid while the agent isn't wired up) */
-.cm-data {
-  margin-top: 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 8px);
-  background: var(--surface);
-}
-.cm-data summary {
-  padding: 11px 16px;
-  font-size: 0.88rem;
-  color: var(--muted);
-  cursor: pointer;
-}
-.cm-data pre {
-  margin: 0;
-  padding: 4px 16px 16px;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  overflow-x: auto;
 }
 
 /* --- Non-admin lock --- */

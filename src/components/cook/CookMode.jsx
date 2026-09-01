@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, X, Play, Pause, BellOff, Plus, Minus, Check, RotateCcw } from "lucide-react";
 import { buildTracks, formatClock } from "../../lib/cookModeUtils";
+import { lockPageScroll, unlockPageScroll } from "../../lib/lenis";
 import "./CookMode.css";
 
 /**
@@ -109,8 +110,27 @@ function TimerClock({ timer, onEditStart, onCommit }) {
     );
 }
 
+/** The last-slide action: "Complete Phase" while other phases remain,
+    "Finish Cooking" when this is the only incomplete one, or an inert
+    done chip once the phase has been completed. */
+function FinishAction({ finish }) {
+    if (!finish) return null;
+    if (finish.done) {
+        return (
+            <span className="cook-finish-btn cook-finish-done">
+                <Check size={18} strokeWidth={2.4} /> Phase complete
+            </span>
+        );
+    }
+    return (
+        <button className="cook-finish-btn" onClick={finish.onClick}>
+            <Check size={18} strokeWidth={2.4} /> {finish.label}
+        </button>
+    );
+}
+
 /** The slide content itself — one step (or the ingredients overview). */
-function SlideCard({ slide, timer, showFinish, onFinish, onSetTimer, onAddMinutes, onSubtractMinutes }) {
+function SlideCard({ slide, timer, finish, onSetTimer, onAddMinutes, onSubtractMinutes }) {
     if (slide.type === "ingredients") {
         return (
             <div className="cook-card">
@@ -120,11 +140,7 @@ function SlideCard({ slide, timer, showFinish, onFinish, onSetTimer, onAddMinute
                         <li key={i}>{item}</li>
                     ))}
                 </ul>
-                {showFinish && (
-                    <button className="cook-finish-btn" onClick={onFinish}>
-                        <Check size={18} strokeWidth={2.4} /> Finish Cooking
-                    </button>
-                )}
+                <FinishAction finish={finish} />
             </div>
         );
     }
@@ -218,11 +234,7 @@ function SlideCard({ slide, timer, showFinish, onFinish, onSetTimer, onAddMinute
                 </div>
             )}
 
-            {showFinish && (
-                <button className="cook-finish-btn" onClick={onFinish}>
-                    <Check size={18} strokeWidth={2.4} /> Finish Cooking
-                </button>
-            )}
+            <FinishAction finish={finish} />
         </div>
     );
 }
@@ -232,7 +244,32 @@ function progressLabel(track, idx) {
     return slide.type === "ingredients" ? "Ingredients" : `Step ${slide.stepNumber} of ${track.stepCount}`;
 }
 
-export default function CookMode({ recipe, onExit, onFinish }) {
+/**
+ * embedded/active/onStatus exist for MealCookMode, which mounts one
+ * CookMode per recipe of a menu (hidden ones keep their timers ticking):
+ * - embedded: skip the fullscreen chrome (topbar) and the page-scroll
+ *   locks — the host owns the screen.
+ * - active: only the visible instance listens to the keyboard.
+ * - onStatus: reports {remainingMinutes, runningSeconds, timerOver5m,
+ *   ringing} upward for the host's tab headers.
+ */
+export default function CookMode({
+    recipe,
+    onExit,
+    onFinish,
+    embedded = false,
+    active = true,
+    onStatus,
+}) {
+    // Cook Mode owns the screen: the page behind must not scroll — only
+    // the slideshow's own ingredient/direction scrollers (which carry
+    // data-lenis-prevent via the root) stay live.
+    useEffect(() => {
+        if (embedded) return undefined;
+        lockPageScroll();
+        return unlockPageScroll;
+    }, [embedded]);
+
     const tracks = useMemo(() => buildTracks(recipe), [recipe]);
     const multi = tracks.length > 1;
     const isWide = useMediaQuery("(min-width: 960px)");
@@ -242,6 +279,10 @@ export default function CookMode({ recipe, onExit, onFinish }) {
     // One slide position per track; keys "track:slide" for the timers.
     const [idxs, setIdxs] = useState(() => tracks.map(() => 0));
     const [activeTrack, setActiveTrack] = useState(0);
+    // Phase completion: "Complete Phase" on a track's last slide marks it
+    // done without ending the cook; only the final incomplete phase's last
+    // slide offers "Finish Cooking".
+    const [phasesDone, setPhasesDone] = useState(() => tracks.map(() => false));
     // The other visible track in the wide two-page layout (last active).
     const [coTrack, setCoTrack] = useState(multi ? 1 : null);
     const [timers, setTimers] = useState(() => {
@@ -288,6 +329,7 @@ export default function CookMode({ recipe, onExit, onFinish }) {
     // exactly in the 64px strip we leave for it) and freeze its scrolling
     // while cook mode is open. Inner slides still scroll on their own.
     useEffect(() => {
+        if (embedded) return undefined;
         window.scrollTo(0, 0);
         const prevBody = document.body.style.overflow;
         const prevHtml = document.documentElement.style.overflowY;
@@ -297,7 +339,7 @@ export default function CookMode({ recipe, onExit, onFinish }) {
             document.body.style.overflow = prevBody;
             document.documentElement.style.overflowY = prevHtml;
         };
-    }, []);
+    }, [embedded]);
 
     const setTrackIdx = useCallback((ti, fn) => {
         setIdxs((prev) => prev.map((v, i) => (i === ti ? fn(v) : v)));
@@ -320,8 +362,72 @@ export default function CookMode({ recipe, onExit, onFinish }) {
         [activeTrack]
     );
 
-    // Keyboard navigation drives the focused track.
+    const incompleteCount = phasesDone.filter((d) => !d).length;
+    const completePhase = useCallback(
+        (ti) => {
+            const nextDone = phasesDone.map((d, i) => (i === ti ? true : d));
+            setPhasesDone(nextDone);
+            // Hand focus to the next phase still in progress.
+            const next = nextDone.findIndex((d) => !d);
+            if (next >= 0) selectTrack(next);
+        },
+        [phasesDone, selectTrack]
+    );
+
+    // Completing a phase while its timer is still running deserves a
+    // pause: the warning offers Cancel or End Timer. Neither completes
+    // the phase — with the timer ended, the next Complete Phase click
+    // sails through; keeping it running just re-raises the warning.
+    const [timerWarn, setTimerWarn] = useState(null); // track index, or null
+    const phaseRunningTimers = (ti) =>
+        Object.entries(timers).filter(
+            ([k, tm]) => k.startsWith(`${ti}:`) && (tm.running || tm.ringing)
+        );
+    const attemptCompletePhase = (ti) => {
+        if (phaseRunningTimers(ti).length > 0) {
+            setTimerWarn(ti);
+            return;
+        }
+        completePhase(ti);
+    };
+    const endPhaseTimers = (ti) => {
+        setTimers((prev) => {
+            const next = { ...prev };
+            for (const k of Object.keys(next)) {
+                if (
+                    k.startsWith(`${ti}:`) &&
+                    (next[k].running || next[k].ringing)
+                ) {
+                    next[k] = {
+                        ...next[k],
+                        running: false,
+                        ringing: false,
+                        over: 0,
+                    };
+                }
+            }
+            return next;
+        });
+    };
+
+    // What the last slide of a track offers, if anything.
+    const finishFor = (ti, isLast, slide) => {
+        if (!isLast || !(slide.type === "step" || !anySteps)) return null;
+        if (!multi) return { label: "Finish Cooking", onClick: onFinish };
+        if (phasesDone[ti]) return { done: true };
+        if (incompleteCount > 1) {
+            return {
+                label: "Complete Phase",
+                onClick: () => attemptCompletePhase(ti),
+            };
+        }
+        return { label: "Finish Cooking", onClick: onFinish };
+    };
+
+    // Keyboard navigation drives the focused track (of the active
+    // instance only, when several are mounted by meal cook mode).
     useEffect(() => {
+        if (!active) return undefined;
         const onKey = (e) => {
             // Typing in the timer's clock input never drives the slideshow.
             if (e.target.closest?.("input, textarea")) return;
@@ -337,7 +443,34 @@ export default function CookMode({ recipe, onExit, onFinish }) {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [advance, goBack, onExit, activeTrack]);
+    }, [advance, goBack, onExit, activeTrack, active]);
+
+    // Report progress upward for meal cook mode's tab headers: minutes
+    // left (slides not yet completed), the soonest-finishing running
+    // timer, whether any running timer exceeds five minutes, and ringing.
+    useEffect(() => {
+        if (!onStatus) return;
+        let remainingMinutes = 0;
+        tracks.forEach((t, ti) => {
+            if (phasesDone[ti]) return; // completed phases count for zero
+            t.slides.forEach((s, si) => {
+                if (si >= idxs[ti]) remainingMinutes += s.minutes || 0;
+            });
+        });
+        let runningSeconds = null;
+        let timerOver5m = false;
+        let ringing = false;
+        for (const tm of Object.values(timers)) {
+            if (tm.ringing) ringing = true;
+            if (tm.running && tm.remaining > 0) {
+                if (runningSeconds == null || tm.remaining < runningSeconds) {
+                    runningSeconds = tm.remaining;
+                }
+                if (tm.remaining > 300) timerOver5m = true;
+            }
+        }
+        onStatus({ remainingMinutes, runningSeconds, timerOver5m, ringing });
+    }, [onStatus, tracks, idxs, timers, phasesDone]);
 
     // One global 1s tick drives every timer (they keep running across
     // slides and across tracks you're not looking at).
@@ -445,6 +578,14 @@ export default function CookMode({ recipe, onExit, onFinish }) {
             onClick={() => selectTrack(ti)}
         >
             {trackName(ti)}
+            {phasesDone[ti] && (
+                <Check
+                    size={12}
+                    strokeWidth={2.8}
+                    className="cook-tab-check"
+                    aria-label="Phase complete"
+                />
+            )}
             {trackRinging(ti) && !visible.includes(ti) && (
                 <span className="cook-tab-ring" aria-label="Timer ringing" />
             )}
@@ -465,13 +606,15 @@ export default function CookMode({ recipe, onExit, onFinish }) {
 
     return (
         <div className="cook-mode" data-lenis-prevent>
-            <div className="cook-topbar">
-                <span className="cook-progress">{recipe?.title || "Cook Mode"}</span>
-                <button className="cook-exit" onClick={onExit}>
-                    <X size={15} strokeWidth={2.2} />
-                    Exit Cook Mode
-                </button>
-            </div>
+            {!embedded && (
+                <div className="cook-topbar">
+                    <span className="cook-progress">{recipe?.title || "Cook Mode"}</span>
+                    <button className="cook-exit" onClick={onExit}>
+                        <X size={15} strokeWidth={2.2} />
+                        Exit Cook Mode
+                    </button>
+                </div>
+            )}
 
             {/* Phase names live only here — the tab strip stays on screen in
                 both the wide and single-page views. */}
@@ -554,8 +697,7 @@ export default function CookMode({ recipe, onExit, onFinish }) {
                                 <SlideCard
                                     slide={slide}
                                     timer={timers[key]}
-                                    showFinish={isLast && (slide.type === "step" || !anySteps)}
-                                    onFinish={onFinish}
+                                    finish={finishFor(ti, isLast, slide)}
                                     onSetTimer={(patch) => setTimer(key, patch)}
                                     onAddMinutes={(m) => addMinutes(key, m)}
                                     onSubtractMinutes={(m) => subtractMinutes(key, m)}
@@ -569,6 +711,51 @@ export default function CookMode({ recipe, onExit, onFinish }) {
             <div className="cook-bottombar">
                 <span className="cook-hint">{hint}</span>
             </div>
+
+            {timerWarn != null && (
+                <div
+                    className="cook-warn-overlay"
+                    onClick={() => setTimerWarn(null)}
+                >
+                    <div
+                        className="cook-warn"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <h2>
+                            {phaseRunningTimers(timerWarn).length === 1
+                                ? "A timer is still running"
+                                : "Timers are still running"}
+                        </h2>
+                        <p>
+                            {trackName(timerWarn)} still has{" "}
+                            {phaseRunningTimers(timerWarn).length === 1
+                                ? "a timer going"
+                                : "timers going"}
+                            . End {phaseRunningTimers(timerWarn).length === 1 ? "it" : "them"}{" "}
+                            here, or keep cooking with{" "}
+                            {phaseRunningTimers(timerWarn).length === 1 ? "it" : "them"}{" "}
+                            running.
+                        </p>
+                        <div className="cook-warn-actions">
+                            <button
+                                className="btn btn-secondary"
+                                onClick={() => setTimerWarn(null)}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                className="btn btn-primary"
+                                onClick={() => {
+                                    endPhaseTimers(timerWarn);
+                                    setTimerWarn(null);
+                                }}
+                            >
+                                End Timer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

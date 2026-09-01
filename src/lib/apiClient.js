@@ -95,11 +95,15 @@ export async function setHeart(recipeId, on) {
 
 /**
  * Show (publish) or hide (unpublish) a recipe on Explore. Owner only —
- * the backend rejects anyone else.
+ * the backend rejects anyone else. `context` (optional) updates the
+ * creator's description alongside the flag; leaving it undefined keeps
+ * whatever context is stored (hiding never clears it).
  */
-export async function setPublished(recipeId, published) {
+export async function setPublished(recipeId, published, context) {
     try {
-        await apiCall('PUT', `/recipes/${recipeId}/publish`, { published });
+        const body = { published };
+        if (context !== undefined) body.context = context;
+        await apiCall('PUT', `/recipes/${recipeId}/publish`, body);
     } catch (err) {
         console.error("Error updating publish state:", err);
         throw err;

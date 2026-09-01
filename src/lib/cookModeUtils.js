@@ -60,13 +60,28 @@ export function buildTracks(recipe) {
             (p) => String(p?.name || "").toLowerCase() === String(phase.name || "").toLowerCase()
         ) ?? (refPhases.length === order.length ? refPhases[pi] : null);
 
+    // Per-slide minutes from the server-derived stepTimes (same alignment
+    // rules as stepIngredients): the ingredients slide carries the phase's
+    // gathering estimate, each step slide its own estimate. Meal cook mode
+    // counts these down as slides are completed.
+    const timePhases = Array.isArray(recipe?.stepTimes) ? recipe.stepTimes : [];
+    const timesFor = (phase, pi) =>
+        timePhases.find(
+            (p) => String(p?.name || "").toLowerCase() === String(phase.name || "").toLowerCase()
+        ) ?? (timePhases.length === order.length ? timePhases[pi] : null);
+
     return order
         .map((key, pi) => {
             const phase = byName.get(key);
             const refPhase = refsFor(phase, pi);
+            const timePhase = timesFor(phase, pi);
             const slides = [];
             if (phase.ingredients.length) {
-                slides.push({ type: "ingredients", items: phase.ingredients });
+                slides.push({
+                    type: "ingredients",
+                    items: phase.ingredients,
+                    minutes: Number(timePhase?.gather) || 0,
+                });
             }
             phase.steps.forEach((text, i) =>
                 slides.push({
@@ -74,6 +89,7 @@ export function buildTracks(recipe) {
                     text,
                     stepNumber: i + 1,
                     timerSeconds: parseTimerSeconds(text),
+                    minutes: Number(timePhase?.steps?.[i]) || 0,
                     ingredientRefs: (Array.isArray(refPhase?.steps?.[i]) ? refPhase.steps[i] : []).filter(
                         (s) => typeof s === "string" && s
                     ),

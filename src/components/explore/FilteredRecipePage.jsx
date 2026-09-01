@@ -6,6 +6,7 @@ import RecipeGrid from "./RecipeGrid";
 import { useRecipes } from "../../lib/useRecipes";
 import { useAuthModal } from "../auth/authModalContext";
 import { usePageMeta } from "../../lib/usePageMeta";
+import { usePublishPrompt } from "../publish/usePublishPrompt";
 import "./Explore.css";
 
 /**
@@ -27,6 +28,8 @@ export default function FilteredRecipePage({
   const userId = user?.userId || null;
   const { requireLogin } = useAuthModal();
   const { recipes, loading, refresh, toggleHeart, togglePublish, removeRecipe } = useRecipes();
+  // Publishing prompts for optional context; hiding passes straight through.
+  const { requestTogglePublish, publishPrompt } = usePublishPrompt(togglePublish);
 
   const filtered = recipes.filter((r) => filterFn(r, userId));
 
@@ -55,12 +58,13 @@ export default function FilteredRecipePage({
               userId={userId}
               onRequireLogin={requireLogin}
               onToggleHeart={(r) => toggleHeart(r, userId)}
-              onTogglePublish={togglePublish}
+              onTogglePublish={requestTogglePublish}
               onDelete={(r, uid) => removeRecipe(r, uid)}
               onRefresh={refresh}
               emptyText={emptyText}
               emptyAction={emptyAction}
             />
+            {publishPrompt}
           </>
         )}
       </div>

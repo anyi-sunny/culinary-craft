@@ -66,6 +66,23 @@ async function apiCall(method, path, body = null) {
  *             ingredients, instructions}) when the reply contains one
  *   verify  — QA result for the recipe (advisory; issues surface in the UI)
  */
+/**
+ * Compose a multi-course meal plan (step one of the meal pipeline).
+ * `form` is the wizard's collected payload; the backend supplies the
+ * recipe catalog itself.
+ *
+ * @returns {Promise<{output: string, plan: {title, courses: [{name, dishes:
+ *   [{recipeId: string|null, title, brief}]}], beverages: []}|null}>}
+ */
+export async function planMeal(form) {
+    try {
+        return await apiCall('POST', '/agent/plan-meal', { form });
+    } catch (err) {
+        console.error("Error planning meal:", err);
+        throw err;
+    }
+}
+
 export async function invokeAgent(messages) {
     try {
         const result = await apiCall('POST', '/agent/invoke', { messages });

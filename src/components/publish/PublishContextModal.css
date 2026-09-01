@@ -1,0 +1,63 @@
+/* The optional-context prompt shown when publishing a recipe or meal. */
+
+.publish-context-overlay {
+  z-index: calc(var(--z-modal-overlay, 1000) + 10);
+}
+
+.publish-context-modal {
+  max-width: 460px;
+}
+
+.publish-context-body {
+  padding: 32px 30px 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.publish-context-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.publish-context-body h2 {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+  line-height: 1.3;
+}
+
+.publish-context-hint {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.publish-context-body textarea {
+  width: 100%;
+  padding: 12px 14px;
+  font-family: var(--font-body);
+  font-size: 0.93rem;
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.publish-context-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 18px;
+}

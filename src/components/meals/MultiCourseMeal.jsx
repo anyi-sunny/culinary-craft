@@ -1,38 +1,42 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Lock, Plus } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuthenticator } from "@aws-amplify/ui-react";
+import { BookOpen, Plus } from "lucide-react";
 import SplashTransition from "../SplashTransition";
 import TopNav from "../nav/TopNav";
-import { useProfile } from "../profile/profileContext";
+import { useAuthModal } from "../auth/authModalContext";
 import { usePageMeta } from "../../lib/usePageMeta";
 import { fetchMeals } from "../../lib/mealsApiClient";
 import { useRecipes } from "../../lib/useRecipes";
 import MealMenu from "./MealMenu";
+import MealCover from "./MealCover";
 import "./MultiCourseMeal.css";
 
 /**
- * Multi-Course Meal — compose one meal out of several courses, each course
- * a recipe. Reached from the Create dropdown (admin-locked mid-rollout, so
- * the page gates itself on `profile.isAdmin` too — UI hint only, the
- * backend re-checks ownership on every write).
- *
- * Meals are {title, servings, recipeIds, creator} — courses are recipe
- * references resolved against the same list the recipe pages read.
- * Saved meals render as small menu-cover rectangles showing the title;
+ * Multi-Course Meals — the user's own menus as menu-cover rectangles;
  * opening one shows the menu (MealMenu) where edits auto-save with undo.
+ * Courses are recipe references resolved against the same list the recipe
+ * pages read. Login-gated: this is a personal collection (published meals
+ * are browsed from Explore).
  */
 export default function MultiCourseMeal() {
-    const { profile, profileLoading } = useProfile();
-    const isAdmin = Boolean(profile?.isAdmin);
+    const navigate = useNavigate();
+    const { authStatus, user } = useAuthenticator((ctx) => [
+        ctx.authStatus,
+        ctx.user,
+    ]);
+    const userId = user?.userId || null;
+    const { requireLogin } = useAuthModal();
 
     const [meals, setMeals] = useState([]);
     const [mealsLoading, setMealsLoading] = useState(true);
     const [openMealId, setOpenMealId] = useState(null);
-    const { recipes } = useRecipes();
+    const { recipes, refresh: refreshRecipes } = useRecipes();
 
-    usePageMeta({ title: "Multi-Course Meal" });
+    usePageMeta({ title: "Multi-Course Meals" });
 
     useEffect(() => {
-        if (!isAdmin) return;
+        if (!userId) return;
         let cancelled = false;
         (async () => {
             try {
@@ -52,7 +56,7 @@ export default function MultiCourseMeal() {
         return () => {
             cancelled = true;
         };
-    }, [isAdmin]);
+    }, [userId]);
 
     // MealMenu hands back the server echo after every auto-save.
     const handleUpdated = useCallback((saved) => {
@@ -61,89 +65,91 @@ export default function MultiCourseMeal() {
         );
     }, []);
 
-    const openMeal = meals.find((m) => m.mealId === openMealId);
+    // GET /meals returns everyone's published meals too (for Explore);
+    // this page is the user's own collection, so filter to what they own —
+    // otherwise a stranger's published meal would show up here looking
+    // editable.
+    const myMeals = useMemo(
+        () => meals.filter((m) => m.ownerId === userId),
+        [meals, userId]
+    );
+
+    const openMeal = myMeals.find((m) => m.mealId === openMealId);
 
     return (
         <SplashTransition>
             <div className="page mcm-page">
                 <TopNav />
 
-                <header className="page-head">
-                    <h1>Multi-Course Meal</h1>
-                    <p className="page-sub">
-                        Compose a full menu — course by course, recipe by recipe
-                    </p>
-                </header>
-
-                {profileLoading ? null : isAdmin ? (
-                    <div className="mcm-content">
-                        <div className="mcm-covers">
-                            {mealsLoading
-                                ? Array.from({ length: 2 }).map((_, i) => (
-                                      <div
-                                          className="mcm-cover mcm-cover-skeleton"
-                                          key={`skeleton-${i}`}
-                                      />
-                                  ))
-                                : meals.map((meal) => (
-                                      <button
-                                          key={meal.mealId}
-                                          className={`mcm-cover mcm-cover-meal${meal.coverBg ? " colored" : ""}`}
-                                          style={
-                                              meal.coverBg
-                                                  ? { background: meal.coverBg }
-                                                  : undefined
-                                          }
-                                          onClick={() => setOpenMealId(meal.mealId)}
-                                      >
-                                          <span
-                                              className="mcm-cover-frame"
-                                              aria-hidden="true"
-                                          />
-                                          <span className="mcm-cover-title">
-                                              {meal.title}
-                                          </span>
-                                      </button>
-                                  ))}
-                            <button
-                                className="mcm-cover mcm-cover-new"
-                                aria-disabled="true"
-                            >
-                                <Plus size={22} strokeWidth={1.8} />
-                                <span className="mcm-cover-title">New Meal</span>
-                                <span className="mcm-cover-hint">
-                                    Creation flow coming soon
-                                </span>
-                            </button>
+                {authStatus !== "authenticated" ? (
+                    <div className="gate">
+                        <div className="gate-icon">
+                            <BookOpen size={36} strokeWidth={1.6} />
                         </div>
-                        <p className="mcm-note">
-                            Live in production, visible only to you while this
-                            takes shape.
+                        <h2>Your multi-course meals</h2>
+                        <p>
+                            Log in to compose full menus from your recipe book
+                            and keep them here.
                         </p>
-
-                        {openMeal && (
-                            <MealMenu
-                                key={openMeal.mealId}
-                                meal={openMeal}
-                                recipes={recipes}
-                                onClose={() => setOpenMealId(null)}
-                                onUpdated={handleUpdated}
-                            />
-                        )}
+                        <button className="btn btn-primary" onClick={requireLogin}>
+                            Log in
+                        </button>
                     </div>
                 ) : (
-                    <div className="mcm-content">
-                        <div className="mcm-locked-card">
-                            <span className="mcm-locked-icon">
-                                <Lock size={24} strokeWidth={1.8} />
-                            </span>
-                            <h2>Coming soon</h2>
-                            <p>
-                                Multi-course meals are still in the kitchen.
-                                Check back soon.
+                    <>
+                        <header className="page-head">
+                            <h1>Multi-Course Meals</h1>
+                            <p className="page-sub">
+                                Compose a full menu — course by course, recipe by recipe
                             </p>
+                        </header>
+
+                        <div className="mcm-content">
+                            <div className="mcm-covers">
+                                {mealsLoading
+                                    ? Array.from({ length: 2 }).map((_, i) => (
+                                          <div
+                                              className="mcm-cover mcm-cover-skeleton"
+                                              key={`skeleton-${i}`}
+                                          />
+                                      ))
+                                    : myMeals.map((meal) => (
+                                          <MealCover
+                                              key={meal.mealId}
+                                              meal={meal}
+                                              onClick={() => setOpenMealId(meal.mealId)}
+                                          />
+                                      ))}
+                                <button
+                                    className="mcm-cover mcm-cover-new"
+                                    onClick={() => navigate("/create-meal")}
+                                >
+                                    <Plus size={22} strokeWidth={1.8} />
+                                    <span className="mcm-cover-title">New Meal</span>
+                                    <span className="mcm-cover-hint">
+                                        Plan a menu with the meal builder
+                                    </span>
+                                </button>
+                            </div>
+
+                            {openMeal && (
+                                <MealMenu
+                                    key={openMeal.mealId}
+                                    meal={openMeal}
+                                    recipes={recipes}
+                                    onClose={() => setOpenMealId(null)}
+                                    onUpdated={handleUpdated}
+                                    onRecipeCreated={refreshRecipes}
+                                    onDeleted={(id) => {
+                                        setMeals((prev) =>
+                                            prev.filter((m) => m.mealId !== id)
+                                        );
+                                        setOpenMealId(null);
+                                    }}
+                                />
+                            )}
                         </div>
-                    </div>
+                    </>
                 )}
             </div>
         </SplashTransition>

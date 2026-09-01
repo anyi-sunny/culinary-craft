@@ -38,6 +38,9 @@ export default function RecipeCarousel({
     onCardClick,
     onToggleHeart,
     onTogglePublish,
+    // Optional cell override so non-recipe items (meal covers) can ride
+    // the same carousel; receives the item, returns its card.
+    renderCard,
 }) {
     const navigate = useNavigate();
     const items = useMemo(() => recipes.slice(0, MAX_ITEMS), [recipes]);
@@ -241,17 +244,21 @@ export default function RecipeCarousel({
                                   style={{ flexBasis: cellBasis }}
                               >
                                   <div className="carousel-cell-inner">
-                                      <RecipeCard
-                                          recipe={recipe}
-                                          userId={userId}
-                                          onClick={() =>
-                                              onCardClick
-                                                  ? onCardClick(recipe)
-                                                  : navigate(recipePath(recipe))
-                                          }
-                                          onToggleHeart={onToggleHeart}
-                                          onTogglePublish={onTogglePublish}
-                                      />
+                                      {renderCard ? (
+                                          renderCard(recipe)
+                                      ) : (
+                                          <RecipeCard
+                                              recipe={recipe}
+                                              userId={userId}
+                                              onClick={() =>
+                                                  onCardClick
+                                                      ? onCardClick(recipe)
+                                                      : navigate(recipePath(recipe))
+                                              }
+                                              onToggleHeart={onToggleHeart}
+                                              onTogglePublish={onTogglePublish}
+                                          />
+                                      )}
                                   </div>
                               </div>
                           ))}

@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import ReactMarkdown from "react-markdown";
 import {
     motion,
     AnimatePresence,
@@ -9,6 +11,7 @@ import {
     ArrowLeft,
     ArrowRight,
     Check,
+    ChevronDown,
     GripVertical,
     Lock,
     Minus,
@@ -20,10 +23,18 @@ import {
 import SplashTransition from "../SplashTransition";
 import TopNav from "../nav/TopNav";
 import ThinkingVerb from "../ThinkingVerb";
+import { useAuthenticator } from "@aws-amplify/ui-react";
 import { useProfile } from "../profile/profileContext";
+import { useAuthModal } from "../auth/authModalContext";
 import { usePageMeta } from "../../lib/usePageMeta";
 import { useRecipes } from "../../lib/useRecipes";
 import { creatorName } from "../../lib/recipeUtils";
+import { saveMeal } from "../../lib/mealsApiClient";
+import { saveRecipe } from "../../lib/db";
+import { planMeal, invokeAgent } from "../../lib/agentApiClient";
+import { dishPrompt } from "../../lib/mealPlanPrompts";
+import RecipeViewPanel from "./RecipeViewPanel";
+import { ICON_BG_COLORS } from "../../lib/profileIcons";
 // The final menu card reuses the menu-paper classes from the meals view.
 import "./MultiCourseMeal.css";
 import "./CreateMeal.css";
@@ -65,13 +76,73 @@ const DEFAULT_COURSE_TYPES = [
 ];
 const MAX_PER_COURSE = 10;
 
-const SLIDE_COUNT = 6;
-
 const slideVariants = {
     enter: (dir) => ({ opacity: 0, x: dir > 0 ? 48 : -48 }),
     center: { opacity: 1, x: 0 },
     exit: (dir) => ({ opacity: 0, x: dir > 0 ? -48 : 48 }),
 };
+
+// Custom course dropdown (native <select> panels can't be styled): a pill
+// trigger opening a floating option list, patterned after the Explore
+// sort menu. options = the nonzero courses; "" = no preference.
+function CourseSelect({ value, options, onChange }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const onClick = (e) => {
+            if (ref.current && !ref.current.contains(e.target)) {
+                setOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", onClick);
+        return () => document.removeEventListener("mousedown", onClick);
+    }, [open]);
+
+    const entries = [{ key: "", name: "No preference" }, ...options];
+    const label =
+        entries.find((o) => o.key === value)?.name || "No preference";
+
+    return (
+        <div className="cm-select" ref={ref}>
+            <button
+                className={`cm-select-btn${open ? " open" : ""}`}
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                onClick={() => setOpen((v) => !v)}
+            >
+                <span>{label}</span>
+                <ChevronDown
+                    size={14}
+                    strokeWidth={2.2}
+                    className={`cm-select-chevron${open ? " open" : ""}`}
+                />
+            </button>
+            {open && (
+                <div className="cm-select-menu" role="listbox">
+                    {entries.map((option) => (
+                        <button
+                            key={option.key || "none"}
+                            role="option"
+                            aria-selected={option.key === value}
+                            className={`cm-select-option${option.key === value ? " active" : ""}`}
+                            onClick={() => {
+                                onChange(option.key);
+                                setOpen(false);
+                            }}
+                        >
+                            {option.name}
+                            {option.key === value && (
+                                <Check size={13} strokeWidth={2.5} />
+                            )}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
 
 // A nonzero course row: draggable by its dotted grip to set menu order.
 function ReorderableCourseRow({ course, children }) {
@@ -101,13 +172,14 @@ function ReorderableCourseRow({ course, children }) {
 }
 
 export default function CreateMeal() {
-    const { profile, profileLoading } = useProfile();
-    const isAdmin = Boolean(profile?.isAdmin);
+    const { profile } = useProfile();
+    const { authStatus } = useAuthenticator((ctx) => [ctx.authStatus]);
+    const { requireLogin } = useAuthModal();
     const { recipes } = useRecipes();
 
     usePageMeta({ title: "Create a Multi-Course Meal" });
 
-    // "form" -> "loading" -> "menu"
+    // "form" -> "planning" -> "plan" (review) -> "generating" -> "menu"
     const [phase, setPhase] = useState("form");
     const [slide, setSlide] = useState(0);
     const [direction, setDirection] = useState(1);
@@ -118,6 +190,8 @@ export default function CreateMeal() {
     const [source, setSource] = useState(null); // "existing" | "generate"
     const [includedIds, setIncludedIds] = useState([]);
     const [search, setSearch] = useState("");
+    // Assignment slide — {recipeId: courseKey}; "" / missing = no preference.
+    const [assignments, setAssignments] = useState({});
     // Slide 3 — restrictions + specific ingredients to avoid (tag list).
     const [restrictions, setRestrictions] = useState([]);
     const [avoidItems, setAvoidItems] = useState([]);
@@ -133,27 +207,40 @@ export default function CreateMeal() {
     const [newCourseName, setNewCourseName] = useState("");
     // Slide 5 — free-form context.
     const [context, setContext] = useState("");
-    // Final menu card.
+    // Final menu card. The scaffold is materialized into state on Create so
+    // the revealed menu is editable; regenerating (Create again) rebuilds it.
+    const navigate = useNavigate();
     const [menuTitle, setMenuTitle] = useState("Untitled Menu");
     const [editingTitle, setEditingTitle] = useState(false);
     const [titleDraft, setTitleDraft] = useState("");
-
-    // Simulated agent run — replaced by the real call later.
+    // {courses: [{name, slots: [recipeId|null]}], beverages: [recipeId|null]}
+    const [menuState, setMenuState] = useState(null);
+    // "c-<ci>-<si>" / "b-0-<si>" of the dish row with its options open.
+    const [openMenuSlot, setOpenMenuSlot] = useState(null);
+    // The View/Change Recipe side panel on the revealed menu: {list, ci, si, rid}.
+    const [revealPanel, setRevealPanel] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [menuSaveError, setMenuSaveError] = useState("");
+    // The Menu Director's plan + message, and per-dish generation progress.
+    const [plan, setPlan] = useState(null);
+    const [planMessage, setPlanMessage] = useState("");
+    const [planError, setPlanError] = useState("");
+    const [genProgress, setGenProgress] = useState({ done: 0, total: 0, current: "" });
+    // Recipes generated this session, so titles resolve before any refetch.
+    const [generatedRecipes, setGeneratedRecipes] = useState({});
+    // Guards the generation loop: leaving the page mid-run must stop the
+    // remaining (paid) agent calls instead of finishing them silently.
+    // The effect body re-arms the ref — StrictMode's dev-only
+    // mount/cleanup/remount cycle would otherwise leave it false forever.
+    const aliveRef = useRef(true);
     useEffect(() => {
-        if (phase !== "loading") return;
-        const timer = setTimeout(() => setPhase("menu"), 3600);
-        return () => clearTimeout(timer);
-    }, [phase]);
+        aliveRef.current = true;
+        return () => {
+            aliveRef.current = false;
+        };
+    }, []);
 
     const totalDishes = courseTypes.reduce((sum, c) => sum + c.count, 0);
-
-    const canAdvance = (() => {
-        if (slide === 0)
-            return Number(servingsCount) >= 1 && Number(servingsCount) <= 99;
-        if (slide === 1) return source !== null;
-        if (slide === 3) return surpriseMe || totalDishes >= 2;
-        return true;
-    })();
 
     const addAvoidItem = () => {
         const item = avoidInput.trim();
@@ -164,11 +251,6 @@ export default function CreateMeal() {
                 : [...prev, item]
         );
         setAvoidInput("");
-    };
-
-    const go = (dir) => {
-        setDirection(dir);
-        setSlide((s) => Math.min(SLIDE_COUNT - 1, Math.max(0, s + dir)));
     };
 
     const pickerRecipes = useMemo(() => {
@@ -184,7 +266,9 @@ export default function CreateMeal() {
     }, [recipes, search, includedIds]);
 
     const titleOf = (recipeId) =>
-        recipes.find((r) => r.recipeId === recipeId)?.title || recipeId;
+        generatedRecipes[recipeId]?.title ||
+        recipes.find((r) => r.recipeId === recipeId)?.title ||
+        recipeId;
 
     const toggleRestriction = (label) =>
         setRestrictions((prev) =>
@@ -219,6 +303,17 @@ export default function CreateMeal() {
         setAddingCourse(false);
     };
 
+    // Courses assigned more recipes than they have dish slots — blocks the
+    // assign slide's Next until resolved.
+    const overfilledCourses = courseTypes
+        .filter((c) => c.count > 0)
+        .map((c) => ({
+            ...c,
+            assigned: includedIds.filter((rid) => assignments[rid] === c.key)
+                .length,
+        }))
+        .filter((c) => c.assigned > c.count);
+
     const zeroCourses = courseTypes.filter((c) => c.count === 0);
     const nonzeroCourses = courseTypes.filter((c) => c.count > 0);
     // Beverages stand apart from course order on the finished menu.
@@ -238,6 +333,15 @@ export default function CreateMeal() {
             ];
         });
 
+    // A pinned recipe's assigned course name, or null (no preference /
+    // surprise mode / assignment to a since-zeroed course). Shared by the
+    // agent payload and the review summary so they can't disagree.
+    const assignedCourseName = (rid) => {
+        if (surpriseMe) return null;
+        const course = nonzeroCourses.find((c) => c.key === assignments[rid]);
+        return course ? course.name : null;
+    };
+
     // The payload the course-planning agent will receive. Beverages are a
     // distinct section on the menu, so they sit outside the ordered
     // courses in the data too. With surpriseMe the course selection is
@@ -245,7 +349,10 @@ export default function CreateMeal() {
     const collectedData = {
         servings: Number(servingsCount) || null,
         recipeSource: source,
-        includeRecipeIds: includedIds,
+        includeRecipes: includedIds.map((rid) => ({
+            recipeId: rid,
+            course: assignedCourseName(rid),
+        })),
         avoid: restrictions,
         avoidIngredients: avoidItems,
         surpriseMe,
@@ -256,13 +363,285 @@ export default function CreateMeal() {
         notes: context.trim(),
     };
 
-    // Menu scaffold: pinned existing recipes fill dish slots in order; the
-    // rest wait for the agent. Cheap enough to derive on every render.
-    const slotPool = [...includedIds];
-    const menuCourses = orderedCourses.map((c) => ({
-        name: c.name,
-        slots: Array.from({ length: c.count }, () => slotPool.shift() || null),
-    }));
+    // --- The two-step agent pipeline ---
+    // Step 1: the Menu Director composes the plan from the collected form.
+    const runPlan = async () => {
+        setPhase("planning");
+        setPlanError("");
+        try {
+            const result = await planMeal(collectedData);
+            // The backend guarantees a non-empty courses array on success,
+            // but a malformed plan must never reach render (a throw there
+            // would white-screen away the whole filled-out form).
+            if (
+                !result?.plan ||
+                !Array.isArray(result.plan.courses) ||
+                result.plan.courses.length === 0
+            ) {
+                setPlanError(
+                    result?.output ||
+                        "The plan didn't come together — please try again."
+                );
+                setPhase("form");
+                return;
+            }
+            setPlan(result.plan);
+            setPlanMessage(result.output || "");
+            setMenuTitle(result.plan.title || "Untitled Menu");
+            setPhase("plan");
+        } catch (err) {
+            console.error("Error planning meal:", err);
+            setPlanError(err.message || "Couldn't plan the meal — please try again.");
+            setPhase("form");
+        }
+    };
+
+    // Step 2 (after the user approves the plan): existing dishes are done;
+    // each new dish gets its own focused recipe-chef call, then a private
+    // save, so restrictions are enforced one recipe at a time.
+    const realizePlan = async () => {
+        const sections = [
+            ...plan.courses.map((c) => ({ name: c.name, dishes: c.dishes, beverage: false })),
+            ...(plan.beverages?.length
+                ? [{ name: "Beverages", dishes: plan.beverages, beverage: true }]
+                : []),
+        ];
+        const total = sections.reduce(
+            (sum, s) => sum + s.dishes.filter((d) => !d.recipeId).length,
+            0
+        );
+        if (total > 0) {
+            setPhase("generating");
+            setGenProgress({ done: 0, total, current: "" });
+        }
+        let done = 0;
+        const realized = [];
+        for (const section of sections) {
+            const slots = [];
+            for (const dish of section.dishes) {
+                if (!aliveRef.current) return;
+                if (dish.recipeId) {
+                    slots.push(dish.recipeId);
+                    continue;
+                }
+                setGenProgress({ done, total, current: dish.title });
+                try {
+                    const prompt = dishPrompt(
+                        collectedData,
+                        plan,
+                        section.name,
+                        dish
+                    );
+                    let res = await invokeAgent([
+                        { role: "user", content: prompt },
+                    ]);
+                    if (!res?.recipe) {
+                        // The chef occasionally converses instead of
+                        // producing the recipe — one firm retry.
+                        res = await invokeAgent([
+                            { role: "user", content: prompt },
+                            { role: "assistant", content: res?.output || "..." },
+                            {
+                                role: "user",
+                                content:
+                                    "Produce the complete recipe now, in this turn.",
+                            },
+                        ]);
+                    }
+                    if (res?.recipe) {
+                        const saved = await saveRecipe(res.recipe);
+                        setGeneratedRecipes((prev) => ({
+                            ...prev,
+                            [saved.recipeId]: saved,
+                        }));
+                        slots.push(saved.recipeId);
+                    } else {
+                        slots.push(null);
+                    }
+                } catch (err) {
+                    console.error(`Error generating "${dish.title}":`, err);
+                    slots.push(null);
+                }
+                done += 1;
+                setGenProgress({ done, total, current: dish.title });
+            }
+            realized.push({ name: section.name, slots, beverage: section.beverage });
+        }
+        if (!aliveRef.current) return;
+        setMenuState({
+            courses: realized
+                .filter((s) => !s.beverage)
+                .map(({ name, slots }) => ({ name, slots })),
+            beverages: realized.find((s) => s.beverage)?.slots || [],
+        });
+        setPhase("menu");
+    };
+
+    // --- Revealed-menu editing (overrides the generated structure) ---
+
+    const replaceMenuSlot = (loc, recipeId) => {
+        setRevealPanel(null);
+        setOpenMenuSlot(null);
+        setMenuState((prev) =>
+            loc.list === "c"
+                ? {
+                      ...prev,
+                      courses: prev.courses.map((c, i) =>
+                          i === loc.ci
+                              ? {
+                                    ...c,
+                                    slots: c.slots.map((s, j) =>
+                                        j === loc.si ? recipeId : s
+                                    ),
+                                }
+                              : c
+                      ),
+                  }
+                : {
+                      ...prev,
+                      beverages: prev.beverages.map((s, j) =>
+                          j === loc.si ? recipeId : s
+                      ),
+                  }
+        );
+    };
+
+    const removeMenuSlot = (loc) => {
+        setRevealPanel(null);
+        setOpenMenuSlot(null);
+        setMenuState((prev) => {
+            if (loc.list === "b") {
+                return {
+                    ...prev,
+                    beverages: prev.beverages.filter((_, j) => j !== loc.si),
+                };
+            }
+            // A course emptied of dishes leaves the menu entirely.
+            const courses = prev.courses
+                .map((c, i) =>
+                    i === loc.ci
+                        ? { ...c, slots: c.slots.filter((_, j) => j !== loc.si) }
+                        : c
+                )
+                .filter((c) => c.slots.length > 0);
+            return { ...prev, courses };
+        });
+    };
+
+    // One editable dish row on the revealed menu: chevron dropdown with the
+    // same two slot options as the meals view — View/Change Recipe (opens
+    // the side panel) and Remove.
+    const renderMenuSlotRow = (rid, loc) => {
+        const slotId = `${loc.list}-${loc.ci ?? 0}-${loc.si}`;
+        const isOpen = openMenuSlot === slotId;
+        return (
+            <div key={slotId} className="menu-course">
+                <div className="menu-course-line">
+                    <button
+                        className="menu-course-row"
+                        title="View this recipe"
+                        onClick={() => {
+                            setRevealPanel({ ...loc, rid });
+                            setOpenMenuSlot(null);
+                        }}
+                    >
+                        <span className={`cm-menu-dish${rid ? "" : " pending"}`}>
+                            {rid ? titleOf(rid) : "To be composed"}
+                        </span>
+                        <span className="menu-course-leader" aria-hidden="true" />
+                    </button>
+                    <button
+                        className="menu-course-toggle"
+                        aria-expanded={isOpen}
+                        aria-label="Dish options"
+                        onClick={() => setOpenMenuSlot(isOpen ? null : slotId)}
+                    >
+                        <ChevronDown
+                            size={16}
+                            strokeWidth={2}
+                            className={`menu-course-chevron${isOpen ? " open" : ""}`}
+                        />
+                    </button>
+                </div>
+                <AnimatePresence initial={false}>
+                    {isOpen && (
+                        <motion.div
+                            className="menu-course-actions"
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{
+                                duration: 0.26,
+                                ease: [0.22, 1, 0.36, 1],
+                            }}
+                        >
+                            <div className="menu-course-actions-row">
+                                <button
+                                    className="menu-action"
+                                    onClick={() => removeMenuSlot(loc)}
+                                >
+                                    Remove this recipe
+                                </button>
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+            </div>
+        );
+    };
+
+    // One dish line on the plan-review card (used by courses and beverages).
+    const renderPlanDish = (dish, di) => (
+        <div key={di} className="cm-plan-dish">
+            <span className="cm-menu-dish">
+                {dish.recipeId ? titleOf(dish.recipeId) : dish.title}
+            </span>
+            <span className={`cm-plan-badge${dish.recipeId ? "" : " new"}`}>
+                {dish.recipeId ? "from the recipe book" : "new recipe"}
+            </span>
+            {!dish.recipeId && dish.brief && (
+                <p className="cm-plan-brief">{dish.brief}</p>
+            )}
+        </div>
+    );
+
+    const handleSaveMenu = async () => {
+        if (!menuState || saving) return;
+        setSaving(true);
+        setMenuSaveError("");
+        try {
+            // Unfilled slots can't be referenced, so they drop from the save.
+            const courses = [
+                ...menuState.courses.map((c) => ({
+                    name: c.name,
+                    recipeIds: c.slots.filter(Boolean),
+                })),
+                ...(menuState.beverages.some(Boolean)
+                    ? [
+                          {
+                              name: "Beverages",
+                              recipeIds: menuState.beverages.filter(Boolean),
+                          },
+                      ]
+                    : []),
+            ].filter((c) => c.recipeIds.length > 0);
+            await saveMeal({
+                title: menuTitle,
+                servings: Number(servingsCount) || undefined,
+                courses,
+                // New menus default to the creator's profile color.
+                coverBg: profile?.iconBg || ICON_BG_COLORS[0],
+                // The collected form rides along so later AI edits (swap a
+                // dish via chat) remember the meal's constraints.
+                planContext: collectedData,
+            });
+            navigate("/multi-course-meal");
+        } catch (err) {
+            console.error("Error saving menu:", err);
+            setMenuSaveError("Couldn't save the menu — please try again.");
+            setSaving(false);
+        }
+    };
 
     const renderStepper = (course) => (
         <>
@@ -524,6 +903,11 @@ export default function CreateMeal() {
                 aria-hidden={surpriseMe}
             >
             <div className="cm-course-list">
+                <div className="cm-course-list-head">
+                    <span className="cm-course-list-label">
+                        Recipes per course
+                    </span>
+                </div>
                 {zeroCourses.map((course) => (
                     <div key={course.key} className="cm-course-row">
                         {renderStepper(course)}
@@ -577,9 +961,58 @@ export default function CreateMeal() {
                 </button>
             )}
             </div>
+            {!surpriseMe && totalDishes < includedIds.length && (
+                <p className="cm-course-warning">
+                    You've chosen {includedIds.length} recipes to include —
+                    make room for at least that many dishes.
+                </p>
+            )}
         </div>,
 
-        // 4 — context
+        // 4 (conditional) — assign pinned recipes to courses
+        ...(includedIds.length > 0 && !surpriseMe
+            ? [
+                  <div className="cm-slide-body" key="assign">
+                      <h2>Where does each recipe belong?</h2>
+                      <p className="cm-hint">
+                          Place your chosen recipes in a course, or leave it
+                          to the menu.
+                      </p>
+                      <div className="cm-assign-list">
+                          {includedIds.map((rid) => (
+                              <div key={rid} className="cm-assign-row">
+                                  <span className="cm-assign-title">
+                                      {titleOf(rid)}
+                                  </span>
+                                  <CourseSelect
+                                      value={assignments[rid] || ""}
+                                      options={nonzeroCourses}
+                                      onChange={(key) =>
+                                          setAssignments((prev) => ({
+                                              ...prev,
+                                              [rid]: key,
+                                          }))
+                                      }
+                                  />
+                              </div>
+                          ))}
+                      </div>
+                      {overfilledCourses.length > 0 && (
+                          <p className="cm-course-warning">
+                              {overfilledCourses
+                                  .map(
+                                      (c) =>
+                                          `You've picked too many recipes for ${c.name} — it has room for ${c.count} ${c.count === 1 ? "dish" : "dishes"} but ${c.assigned} are assigned`
+                                  )
+                                  .join(". ")}
+                              .
+                          </p>
+                      )}
+                  </div>,
+              ]
+            : []),
+
+        // 5 — context
         <div className="cm-slide-body" key="context">
             <h2>Set the scene</h2>
             <p className="cm-hint">
@@ -632,7 +1065,12 @@ export default function CreateMeal() {
                             : "Generate new recipes"}
                         {includedIds.length > 0 &&
                             ` — including ${includedIds
-                                .map(titleOf)
+                                .map((rid) => {
+                                    const course = assignedCourseName(rid);
+                                    return course
+                                        ? `${titleOf(rid)} (${course})`
+                                        : titleOf(rid);
+                                })
                                 .join(", ")}`}
                     </dd>
                 </div>
@@ -648,42 +1086,62 @@ export default function CreateMeal() {
                     <dd>{context.trim() || "None"}</dd>
                 </div>
             </dl>
+            {planError && <p className="cm-course-warning">{planError}</p>}
             <button
                 className="btn btn-primary cm-create-btn"
-                onClick={() => setPhase("loading")}
+                onClick={() => {
+                    setOpenMenuSlot(null);
+                    setRevealPanel(null);
+                    setMenuSaveError("");
+                    runPlan();
+                }}
             >
                 Create
             </button>
         </div>,
     ];
 
-    if (profileLoading) {
-        return (
-            <SplashTransition>
-                <div className="page cm-page">
-                    <TopNav />
-                </div>
-            </SplashTransition>
-        );
-    }
+    // The deck is dynamic (the assign slide appears only when recipes are
+    // pinned), so navigation works off the clamped index and the current
+    // slide's key rather than fixed positions.
+    const slideIndex = Math.min(slide, slides.length - 1);
+    const currentKey = slides[slideIndex]?.key;
+    const canAdvance = (() => {
+        if (currentKey === "servings")
+            return Number(servingsCount) >= 1 && Number(servingsCount) <= 99;
+        if (currentKey === "source") return source !== null;
+        if (currentKey === "courses")
+            return (
+                surpriseMe ||
+                (totalDishes >= 2 && totalDishes >= includedIds.length)
+            );
+        if (currentKey === "assign") return overfilledCourses.length === 0;
+        return true;
+    })();
+    const go = (dir) => {
+        setDirection(dir);
+        setSlide(Math.min(slides.length - 1, Math.max(0, slideIndex + dir)));
+    };
 
-    if (!isAdmin) {
+    // The builder drives the (paid) agent endpoints, which require a
+    // verified login — guests get the standard gate.
+    if (authStatus !== "authenticated") {
         return (
             <SplashTransition>
                 <div className="page cm-page">
                     <TopNav />
-                    <header className="page-head">
-                        <h1>Multi-Course Meal</h1>
-                    </header>
-                    <div className="cm-locked">
-                        <span className="cm-locked-icon">
-                            <Lock size={24} strokeWidth={1.8} />
-                        </span>
-                        <h2>Coming soon</h2>
+                    <div className="gate">
+                        <div className="gate-icon">
+                            <Lock size={36} strokeWidth={1.6} />
+                        </div>
+                        <h2>Plan a multi-course meal</h2>
                         <p>
-                            Multi-course meals are still in the kitchen. Check
-                            back soon.
+                            Log in to have the AI compose a full menu — courses
+                            paired, recipes written, all saved to your book.
                         </p>
+                        <button className="btn btn-primary" onClick={requireLogin}>
+                            Log in
+                        </button>
                     </div>
                 </div>
             </SplashTransition>
@@ -705,17 +1163,6 @@ export default function CreateMeal() {
                         </header>
 
                         <div className="cm-wizard">
-                            <div className="cm-dots" aria-hidden="true">
-                                {Array.from({ length: SLIDE_COUNT }).map(
-                                    (_, i) => (
-                                        <span
-                                            key={i}
-                                            className={`cm-dot${i === slide ? " active" : ""}${i < slide ? " done" : ""}`}
-                                        />
-                                    )
-                                )}
-                            </div>
-
                             <div className="cm-slide-frame">
                                 <AnimatePresence
                                     mode="wait"
@@ -723,7 +1170,7 @@ export default function CreateMeal() {
                                     initial={false}
                                 >
                                     <motion.div
-                                        key={slide}
+                                        key={currentKey}
                                         className="cm-slide"
                                         custom={direction}
                                         variants={slideVariants}
@@ -735,7 +1182,7 @@ export default function CreateMeal() {
                                             ease: [0.22, 1, 0.36, 1],
                                         }}
                                     >
-                                        {slides[slide]}
+                                        {slides[slideIndex]}
                                     </motion.div>
                                 </AnimatePresence>
                             </div>
@@ -743,13 +1190,21 @@ export default function CreateMeal() {
                             <div className="cm-nav">
                                 <button
                                     className="cm-nav-btn"
-                                    disabled={slide === 0}
+                                    disabled={slideIndex === 0}
                                     onClick={() => go(-1)}
                                 >
                                     <ArrowLeft size={15} strokeWidth={2} />
                                     Back
                                 </button>
-                                {slide < SLIDE_COUNT - 1 && (
+                                <div className="cm-dots" aria-hidden="true">
+                                    {slides.map((s, i) => (
+                                        <span
+                                            key={s.key}
+                                            className={`cm-dot${i === slideIndex ? " active" : ""}${i < slideIndex ? " done" : ""}`}
+                                        />
+                                    ))}
+                                </div>
+                                {slideIndex < slides.length - 1 ? (
                                     <button
                                         className="cm-nav-btn cm-nav-next"
                                         disabled={!canAdvance}
@@ -758,13 +1213,15 @@ export default function CreateMeal() {
                                         Next
                                         <ArrowRight size={15} strokeWidth={2} />
                                     </button>
+                                ) : (
+                                    <span className="cm-nav-spacer" aria-hidden="true" />
                                 )}
                             </div>
                         </div>
                     </>
                 )}
 
-                {phase === "loading" && (
+                {(phase === "planning" || phase === "generating") && (
                     <div className="cm-loading">
                         <img
                             src="/logo.png"
@@ -773,13 +1230,73 @@ export default function CreateMeal() {
                         />
                         <ThinkingVerb />
                         <p className="cm-loading-sub">
-                            Composing your menu
+                            {phase === "planning"
+                                ? "Planning your menu"
+                                : genProgress.current
+                                  ? `Composing ${genProgress.current} — ${Math.min(genProgress.done + 1, genProgress.total)} of ${genProgress.total}`
+                                  : "Composing your recipes"}
                         </p>
                     </div>
                 )}
 
-                {phase === "menu" && (
+                {phase === "plan" && plan && (
                     <div className="cm-result">
+                        <div className="cm-plan-message">
+                            <ReactMarkdown>{planMessage}</ReactMarkdown>
+                        </div>
+
+                        <div className="cm-menu-card">
+                            <header className="menu-head">
+                                <h2 className="menu-title">{plan.title}</h2>
+                                {Number(servingsCount) > 0 && (
+                                    <p className="menu-servings">
+                                        Serves {servingsCount}
+                                    </p>
+                                )}
+                                <span className="menu-rule" aria-hidden="true" />
+                            </header>
+                            {plan.courses.map((course, ci) => (
+                                <section
+                                    key={`${course.name}-${ci}`}
+                                    className="menu-course-group"
+                                >
+                                    <h3 className="menu-course-heading">
+                                        {course.name}
+                                    </h3>
+                                    {course.dishes.map(renderPlanDish)}
+                                </section>
+                            ))}
+                            {plan.beverages?.length > 0 && (
+                                <section className="menu-course-group cm-menu-beverages">
+                                    <h3 className="menu-course-heading">
+                                        Beverages
+                                    </h3>
+                                    {plan.beverages.map(renderPlanDish)}
+                                </section>
+                            )}
+                        </div>
+
+                        <div className="cm-result-actions">
+                            <button
+                                className="cm-nav-btn"
+                                onClick={() => setPhase("form")}
+                            >
+                                <ArrowLeft size={15} strokeWidth={2} />
+                                Adjust my answers
+                            </button>
+                            <button
+                                className="btn btn-primary"
+                                onClick={realizePlan}
+                            >
+                                Make this menu
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {phase === "menu" && menuState && (
+                    <div className={`cm-result${revealPanel ? " cm-result--panel" : ""}`}>
+                        <div className="cm-result-spread">
                         <div className="cm-menu-card">
                             <header className="menu-head">
                                 {editingTitle ? (
@@ -827,14 +1344,14 @@ export default function CreateMeal() {
                                 <span className="menu-rule" aria-hidden="true" />
                             </header>
 
-                            {surpriseMe && (
+                            {menuState.courses.length === 0 && (
                                 <p className="cm-menu-surprise">
                                     Courses at the chef's discretion — to be
                                     composed
                                 </p>
                             )}
 
-                            {!surpriseMe && menuCourses.map((course, ci) => (
+                            {menuState.courses.map((course, ci) => (
                                 <section
                                     key={`${course.name}-${ci}`}
                                     className="menu-course-group"
@@ -842,62 +1359,97 @@ export default function CreateMeal() {
                                     <h3 className="menu-course-heading">
                                         {course.name}
                                     </h3>
-                                    {course.slots.map((rid, si) => (
-                                        <div
-                                            key={si}
-                                            className="cm-menu-row"
-                                        >
-                                            <span
-                                                className={`cm-menu-dish${rid ? "" : " pending"}`}
-                                            >
-                                                {rid
-                                                    ? titleOf(rid)
-                                                    : "To be composed"}
-                                            </span>
-                                            <span
-                                                className="menu-course-leader"
-                                                aria-hidden="true"
-                                            />
-                                        </div>
-                                    ))}
+                                    {course.slots.map((rid, si) =>
+                                        renderMenuSlotRow(rid, {
+                                            list: "c",
+                                            ci,
+                                            si,
+                                        })
+                                    )}
                                 </section>
                             ))}
 
-                            {(surpriseMe
-                                ? surpriseBeverage
-                                    ? 1
-                                    : 0
-                                : beverageCount) > 0 && (
+                            {menuState.beverages.length > 0 && (
                                 <section className="menu-course-group cm-menu-beverages">
                                     <h3 className="menu-course-heading">
                                         Beverages
                                     </h3>
-                                    {Array.from({
-                                        length: surpriseMe ? 1 : beverageCount,
-                                    }).map(
-                                        (_, i) => (
-                                            <div
-                                                key={i}
-                                                className="cm-menu-row"
-                                            >
-                                                <span className="cm-menu-dish pending">
-                                                    To be composed
-                                                </span>
-                                                <span
-                                                    className="menu-course-leader"
-                                                    aria-hidden="true"
-                                                />
-                                            </div>
-                                        )
+                                    {menuState.beverages.map((rid, si) =>
+                                        renderMenuSlotRow(rid, {
+                                            list: "b",
+                                            si,
+                                        })
                                     )}
                                 </section>
                             )}
                         </div>
 
-                        <details className="cm-data">
-                            <summary>Collected data (for the agent)</summary>
-                            <pre>{JSON.stringify(collectedData, null, 2)}</pre>
-                        </details>
+                        <AnimatePresence initial={false} mode="popLayout">
+                            {revealPanel && (
+                                <motion.aside
+                                    key="reveal-view"
+                                    className="menu-page menu-chat-page menu-view-page"
+                                    initial={{ x: 60, opacity: 0 }}
+                                    animate={{ x: 0, opacity: 1 }}
+                                    exit={{ x: 60, opacity: 0 }}
+                                    transition={{
+                                        duration: 0.3,
+                                        ease: [0.22, 1, 0.36, 1],
+                                    }}
+                                >
+                                    <RecipeViewPanel
+                                        key={`${revealPanel.list}-${revealPanel.ci ?? 0}-${revealPanel.si}-${revealPanel.rid}`}
+                                        dishTitle={
+                                            revealPanel.rid
+                                                ? titleOf(revealPanel.rid)
+                                                : "To be composed"
+                                        }
+                                        recipe={
+                                            revealPanel.rid
+                                                ? generatedRecipes[
+                                                      revealPanel.rid
+                                                  ] ||
+                                                  recipes.find(
+                                                      (r) =>
+                                                          r.recipeId ===
+                                                          revealPanel.rid
+                                                  ) ||
+                                                  null
+                                                : null
+                                        }
+                                        recipes={recipes}
+                                        onClose={() => setRevealPanel(null)}
+                                        onSwapPick={(rid) =>
+                                            replaceMenuSlot(revealPanel, rid)
+                                        }
+                                    />
+                                </motion.aside>
+                            )}
+                        </AnimatePresence>
+                        </div>
+
+                        <div className="cm-result-actions">
+                            <button
+                                className="cm-nav-btn"
+                                onClick={() => setPhase("form")}
+                            >
+                                <ArrowLeft size={15} strokeWidth={2} />
+                                Edit responses
+                            </button>
+                            <button
+                                className="btn btn-primary"
+                                disabled={saving}
+                                onClick={handleSaveMenu}
+                            >
+                                {saving ? "Saving..." : "Save to My Meals"}
+                            </button>
+                        </div>
+                        {menuSaveError && (
+                            <p className="cm-course-warning">
+                                {menuSaveError}
+                            </p>
+                        )}
+
                     </div>
                 )}
             </div>

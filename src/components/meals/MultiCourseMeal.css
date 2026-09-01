@@ -21,7 +21,10 @@
    rounded corners are deliberate — a menu card, not a phone. */
 .mcm-cover {
   position: relative;
+  width: 100%;
   aspect-ratio: 3 / 4;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -35,12 +38,20 @@
   text-align: center;
 }
 
+/* Clamped so a long title can never stretch the cover: every card keeps
+   the exact 3:4 dimensions regardless of title length. */
 .mcm-cover-title {
   font-family: var(--font-display);
   font-size: 1.08rem;
   font-weight: 600;
   color: var(--text);
   line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 /* A saved meal: cream cover with a thin inner frame, like a menu card. */
@@ -139,10 +150,18 @@
 }
 
 .mcm-cover-new {
-  cursor: default;
+  cursor: pointer;
   border-style: dashed;
   background: none;
   color: var(--muted);
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+.mcm-cover-new:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.mcm-cover-new:hover .mcm-cover-title {
+  color: var(--accent);
 }
 .mcm-cover-new .mcm-cover-title {
   color: var(--muted);
@@ -164,6 +183,716 @@
 
 .menu-modal {
   max-width: 640px;
+}
+
+/* No height caps anywhere: the pages take their full natural height and
+   may extend past the viewport — the OVERLAY scrolls down to them, like a
+   page. (data-lenis-prevent on the overlay keeps that scroll native.) */
+.menu-modal-overlay {
+  align-items: flex-start;
+  overflow-y: auto;
+  padding: 36px 20px 48px;
+}
+.menu-modal-overlay .menu-modal {
+  max-height: none;
+  overflow: visible;
+}
+
+/* Book mode: the modal chrome dissolves and the content reads as two
+   page rectangles side by side — context on the left, menu on the right. */
+.menu-modal--book {
+  max-width: 1060px;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+/* Equal-width pages. Default spread (description + menu): the pages
+   stretch to one height, like a menu's inside cover facing its page. With
+   a side panel open the menu keeps its own height instead (a tall recipe
+   never stretches the menu). */
+.menu-book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: stretch;
+}
+.menu-book.chat-open {
+  align-items: start;
+}
+/* Pages take their natural height; the modal above them scrolls. */
+.menu-page {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow:
+    0 12px 28px rgba(34, 26, 19, 0.14),
+    0 2px 6px rgba(34, 26, 19, 0.08);
+  box-sizing: border-box;
+}
+.menu-modal--book .menu-paper {
+  padding: 34px 44px 44px;
+}
+/* Toolbar buttons float over the backdrop in book mode; give them paper. */
+.menu-modal--book .menu-toolbar {
+  padding: 0 0 12px;
+}
+.menu-modal--book .menu-undo,
+.menu-modal--book .menu-close {
+  background: var(--surface);
+}
+.menu-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.menu-publish {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.menu-publish:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.menu-delete {
+  border-color: rgba(179, 56, 61, 0.45);
+  color: var(--danger);
+}
+.menu-delete:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+/* The delete confirmation. */
+.menu-delete-modal {
+  max-width: 420px;
+  padding: 32px 30px 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.menu-delete-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: rgba(179, 56, 61, 0.1);
+  color: var(--danger);
+}
+.menu-delete-modal h2 {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+.menu-delete-modal p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+.menu-delete-error {
+  margin-top: 10px !important;
+  color: var(--danger) !important;
+  font-size: 0.85rem !important;
+}
+.menu-delete-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+/* The left page: the creator's context, on the meal's cover color. */
+.menu-context-page {
+  padding: 34px 32px 30px;
+  display: flex;
+  flex-direction: column;
+}
+.menu-context-page .menu-course-heading {
+  margin-bottom: 16px;
+}
+/* The swatches sit at the inside cover's foot, whatever its height. */
+.menu-context-page .menu-cover-colors {
+  margin-top: auto;
+  padding-top: 16px;
+}
+.menu-context-page .menu-context-text,
+.menu-context-page .menu-context-edit {
+  flex-shrink: 0;
+}
+.menu-context-page .menu-context-edit {
+  margin-bottom: 20px;
+}
+/* Colored (the default): light text and translucent chrome on the cover
+   color, mirroring the colored menu covers. */
+.menu-context-page.colored {
+  border-color: rgba(34, 26, 19, 0.18);
+}
+.menu-context-page.colored .menu-course-heading {
+  color: rgba(255, 253, 249, 0.85);
+}
+.menu-context-page.colored .menu-context-text {
+  color: var(--on-accent);
+}
+.menu-context-page.colored .menu-context-text.empty {
+  color: rgba(255, 253, 249, 0.75);
+}
+.menu-context-page.colored .menu-context-edit {
+  border-color: rgba(255, 253, 249, 0.45);
+  color: rgba(255, 253, 249, 0.85);
+}
+.menu-context-page.colored .menu-context-edit:hover {
+  border-color: var(--on-accent);
+  color: var(--on-accent);
+}
+.menu-context-page.colored .menu-cover-colors {
+  border-top-color: rgba(255, 253, 249, 0.3);
+}
+.menu-context-page.colored .menu-cover-colors-label {
+  color: rgba(255, 253, 249, 0.8);
+}
+.menu-context-page.colored .menu-cover-swatch {
+  border-color: rgba(255, 253, 249, 0.35);
+}
+.menu-context-page.colored .menu-cover-swatch.selected {
+  border-color: var(--on-accent);
+}
+.menu-context-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.02rem;
+  line-height: 1.75;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.menu-context-text.empty {
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+}
+.menu-context-edit {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 18px;
+  padding: 6px 12px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.menu-context-edit:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.menu-context-input {
+  width: 100%;
+  flex: 1;
+  padding: 12px 14px;
+  font-family: var(--font-body);
+  font-size: 0.93rem;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  box-sizing: border-box;
+  resize: vertical;
+}
+.menu-context-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* --- The View/Change Recipe page (same third-page shape as the chat) --- */
+
+.menu-view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+/* Small, orange-tinted pills — sized to their labels so they wrap instead
+   of overflowing the panel. */
+.menu-view-btn {
+  flex: 0 1 auto;
+  padding: 5px 12px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(185, 102, 63, 0.35);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--transition-fast), color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+.menu-view-btn:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.menu-view-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* The Change Recipe dropdown (swap / build with AI). */
+.menu-view-dropdown {
+  position: relative;
+}
+.menu-view-btn .menu-view-chevron {
+  margin-left: 6px;
+  vertical-align: -2px;
+  transition: transform var(--transition-fast);
+}
+.menu-view-btn .menu-view-chevron.open {
+  transform: rotate(180deg);
+}
+.menu-view-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  box-shadow: var(--shadow-lg, 0 12px 32px rgba(34, 26, 19, 0.16));
+  animation: cmSelectPop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.menu-view-option {
+  width: 100%;
+  padding: 9px 12px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  text-align: left;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.menu-view-option:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Back arrow in panel headers (all widths): going back returns to the
+   full menu view — and, on wide screens, brings the description back. */
+.menu-page-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.menu-page-back:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+/* The recipe view's header title: a real heading, not an eyebrow. */
+.menu-view-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+/* Consult Inventory: the green one. */
+.menu-view-btn.consult {
+  background: rgba(63, 109, 84, 0.1);
+  border-color: rgba(63, 109, 84, 0.4);
+  color: var(--success);
+}
+.menu-view-btn.consult:hover:not(:disabled) {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+/* Cook: solid accent — the doing button. */
+.menu-view-btn.cook {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.menu-view-btn.cook:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* Foot of the menu page: Add (dropdown) to the left of Cook this Meal. */
+.menu-cook-meal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 32px;
+}
+.menu-cook-meal .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu-add-drop {
+  position: relative;
+}
+/* The Add options open upward — the button sits at the page's foot. */
+.menu-add-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: auto;
+}
+
+/* --- The Add flow: green-tinted draft additions + the panel form --- */
+
+.menu-course-heading.added,
+.menu-course-title.added {
+  color: var(--success);
+}
+.menu-course-title.added.pending {
+  font-style: italic;
+  font-weight: 400;
+}
+.menu-course-leader.added {
+  border-bottom-color: rgba(63, 109, 84, 0.45);
+}
+.menu-draft-row {
+  cursor: default;
+}
+
+.menu-add-step {
+  display: flex;
+  flex-direction: column;
+}
+.menu-add-hint {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.menu-add-input {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 0.95rem;
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  box-sizing: border-box;
+}
+.menu-add-course-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.menu-add-course-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+.menu-add-course-option:hover {
+  border-color: var(--accent);
+}
+.menu-add-course-option.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.menu-add-results {
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  overflow: hidden;
+}
+.menu-add-generate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.menu-add-generate-label {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.menu-add-review {
+  margin: 0 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.menu-add-review dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+.menu-add-review dd {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.menu-add-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+}
+.menu-view-body {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+/* The dish's photo, when it has one, tops the recipe section. */
+.menu-view-image {
+  height: 180px;
+  margin: 0 0 16px;
+  border-radius: var(--radius-sm, 8px);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.menu-view-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.menu-view-serves {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.menu-view-body .recipe-cook-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* "Go to recipe page": bare text link under the action pills — no
+   background, just a fill change and a small float on hover. */
+.menu-view-goto {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  margin: -6px 0 12px;
+  padding: 4px 2px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--transition-fast), transform var(--transition-fast);
+}
+.menu-view-goto:hover {
+  color: var(--accent);
+  transform: translateY(-2px);
+}
+.menu-view-body h4 {
+  margin: 16px 0 8px;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+}
+.menu-view-body h4:first-of-type {
+  margin-top: 0;
+}
+.menu-view-swap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.menu-view-swap .menu-picker-search {
+  margin-bottom: 8px;
+}
+.menu-view-swap-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --- The swap-a-dish chat page (third page; context slides away) --- */
+
+.menu-book.chat-open {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.menu-chat-page {
+  padding: 24px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+}
+.menu-chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.menu-chat-head .menu-course-heading {
+  margin: 0;
+}
+.menu-chat-note {
+  margin: 0 0 14px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--muted);
+  font-style: italic;
+}
+.menu-chat-msgs {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+.menu-chat-msg {
+  max-width: 92%;
+  padding: 9px 13px;
+  border-radius: var(--radius, 12px);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+.menu-chat-msg.assistant {
+  align-self: flex-start;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+.menu-chat-msg.assistant p {
+  margin: 0 0 8px;
+}
+.menu-chat-msg.assistant p:last-child {
+  margin-bottom: 0;
+}
+.menu-chat-msg.user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-bottom-right-radius: 4px;
+}
+.menu-chat-use {
+  margin-bottom: 10px;
+}
+.menu-chat-error {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  color: var(--danger, #a4442f);
+}
+.menu-chat-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu-chat-input input {
+  flex: 1;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.menu-chat-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  background: var(--accent);
+  border: none;
+  border-radius: 50%;
+  color: var(--on-accent);
+  cursor: pointer;
+  transition: background var(--transition-fast), opacity var(--transition-fast);
+}
+.menu-chat-send:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.menu-chat-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Narrow screens: one window at a time. An open panel replaces the menu
+   view entirely (it slides in from the right); its back arrow returns to
+   the full menu. */
+@media (max-width: 860px) {
+  .menu-book {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .menu-modal-overlay {
+    padding: 16px 10px 28px;
+  }
+  .menu-book.chat-open .menu-paper {
+    display: none;
+  }
+  /* While a draft addition is being previewed, keep the menu visible
+     above the panel so the green additions can actually be seen. */
+  .menu-book.chat-open.draft-preview .menu-paper {
+    display: block;
+  }
+  .menu-modal--book .menu-paper {
+    padding: 22px 18px 28px;
+  }
+  .menu-context-page {
+    padding: 20px 16px 22px;
+  }
+  .menu-chat-page {
+    padding: 16px 14px 16px;
+  }
 }
 
 .menu-toolbar {
@@ -220,10 +949,44 @@
   margin-bottom: 26px;
 }
 .menu-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
   font-family: var(--font-display);
   font-size: 1.7rem;
   line-height: 1.25;
+}
+.menu-title-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.menu-title-edit:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.menu-title-input {
+  width: 100%;
+  max-width: 380px;
+  padding: 8px 12px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  box-sizing: border-box;
 }
 .menu-servings {
   margin: 8px 0 0;
@@ -313,17 +1076,46 @@
   border-color: var(--accent);
 }
 
+/* Row line: the title button (opens the recipe view) + its own chevron
+   toggle for the options dropdown. */
+.menu-course-line {
+  display: flex;
+  align-items: center;
+}
+.menu-course-line .menu-course-row {
+  flex: 1;
+  min-width: 0;
+}
+.menu-course-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--muted);
+  transition: background var(--transition-fast);
+}
+.menu-course-toggle:hover {
+  background: var(--surface-2);
+}
+
 /* --- The dropped-down options: quiet, like a dish description --- */
 
 .menu-course-actions {
   overflow: hidden;
 }
+/* Left-aligned, indented just past the recipe title. */
 .menu-course-actions-row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px 26px;
-  padding: 2px 2px 16px;
+  padding: 2px 2px 14px 18px;
 }
 
 .menu-action {
@@ -339,13 +1131,6 @@
 }
 .menu-action:hover {
   color: var(--accent);
-}
-.menu-action-soon {
-  cursor: default;
-  opacity: 0.55;
-}
-.menu-action-soon:hover {
-  color: var(--muted);
 }
 
 /* --- Cover color picker --- */
@@ -387,40 +1172,9 @@
 .menu-cover-swatch.selected {
   border-color: var(--text);
 }
-/* The "no color" swatch: the default cream cover. */
-.menu-cover-swatch.default {
-  background: var(--surface);
-  border-color: var(--border);
-  color: var(--text);
-}
-.menu-cover-swatch.default.selected {
-  border-color: var(--text);
-}
 
-/* --- Recipe picker (replace a course) --- */
+/* --- Recipe picker (swap search in the recipe view panel) --- */
 
-.menu-picker-head {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-.menu-picker-back {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: none;
-  padding: 2px 0;
-  color: var(--muted);
-  font-size: 0.86rem;
-  cursor: pointer;
-  transition: color var(--transition-fast);
-}
-.menu-picker-back:hover {
-  color: var(--accent);
-}
 .menu-picker-search {
   display: flex;
   align-items: center;
@@ -444,12 +1198,6 @@
   box-shadow: none !important;
 }
 
-.menu-picker-list {
-  max-height: 46vh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-}
 .menu-picker-item {
   display: flex;
   align-items: baseline;
@@ -489,6 +1237,44 @@
   .menu-paper {
     padding: 10px 22px 30px;
   }
+}
+
+/* Slim, trackless scrollbars on every scroller in the meal views — no
+   visible track/background, just a quiet thumb. */
+.menu-modal-overlay,
+.menu-chat-msgs,
+.menu-view-body,
+.menu-view-swap-list {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(34, 26, 19, 0.28) transparent;
+}
+.menu-modal-overlay::-webkit-scrollbar,
+.menu-chat-msgs::-webkit-scrollbar,
+.menu-view-body::-webkit-scrollbar,
+.menu-view-swap-list::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+  background: transparent;
+}
+.menu-modal-overlay::-webkit-scrollbar-track,
+.menu-chat-msgs::-webkit-scrollbar-track,
+.menu-view-body::-webkit-scrollbar-track,
+.menu-view-swap-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.menu-modal-overlay::-webkit-scrollbar-thumb,
+.menu-chat-msgs::-webkit-scrollbar-thumb,
+.menu-view-body::-webkit-scrollbar-thumb,
+.menu-view-swap-list::-webkit-scrollbar-thumb {
+  background: rgba(34, 26, 19, 0.28);
+  border-radius: 999px;
+}
+
+/* Cook Mode launched from the meal modal: lift it above the modal overlay
+   and let it take the full screen (the modal already covers the navbar). */
+.cook-elevated .cook-mode {
+  top: 0;
+  z-index: calc(var(--z-modal-content, 2000) + 100);
 }
 
 /* --- Non-admin lock state --- */

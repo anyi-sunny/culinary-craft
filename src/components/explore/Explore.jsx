@@ -7,6 +7,7 @@ import { useRecipes } from "../../lib/useRecipes";
 import { useAuthModal } from "../auth/authModalContext";
 import { isPublished } from "../../lib/recipeUtils";
 import { usePageMeta } from "../../lib/usePageMeta";
+import { usePublishPrompt } from "../publish/usePublishPrompt";
 import "./Explore.css";
 
 function Explore() {
@@ -19,6 +20,8 @@ function Explore() {
     const userId = user?.userId || null;
     const { requireLogin } = useAuthModal();
     const { recipes, loading, refresh, toggleHeart, togglePublish, removeRecipe } = useRecipes();
+    // Publishing prompts for optional context; hiding passes straight through.
+    const { requestTogglePublish, publishPrompt } = usePublishPrompt(togglePublish);
 
     // The fetch also returns the caller's own unpublished recipes (for My
     // Creations); Explore only ever shows what's been published.
@@ -41,12 +44,13 @@ function Explore() {
                     userId={userId}
                     onRequireLogin={requireLogin}
                     onToggleHeart={(r) => toggleHeart(r, userId)}
-                    onTogglePublish={togglePublish}
+                    onTogglePublish={requestTogglePublish}
                     onDelete={(r, uid) => removeRecipe(r, uid)}
                     onRefresh={refresh}
                     emptyText="No recipes yet. Start crafting one!"
                     showAds
                 />
+                {publishPrompt}
             </div>
         </SplashTransition>
     );

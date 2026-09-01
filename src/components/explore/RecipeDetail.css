@@ -485,3 +485,27 @@
 .recipe-detail-actions .publish-btn {
   white-space: nowrap;
 }
+
+/* Creator's publish context: sits below the title/actions, directly above
+   the ingredients — a quiet introduction in the creator's voice. */
+.recipe-detail-context {
+  margin: 0 0 26px;
+  padding: 14px 18px;
+  font-style: italic;
+  font-size: 0.98rem;
+  line-height: 1.6;
+  color: var(--muted);
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0;
+}
+
+/* Estimated cooking time: quiet line right above the ingredients. */
+.recipe-cook-time {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}

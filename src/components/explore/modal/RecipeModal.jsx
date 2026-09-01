@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bookmark, Package, Pencil, Sparkles, Trash2, Copy, Globe, EyeOff } from "lucide-react";
+import { Bookmark, Package, Pencil, Sparkles, Trash2, Copy, Clock, Globe, EyeOff } from "lucide-react";
 import { saveRecipe } from "../../../lib/db";
-import { recipeTitle, isOwner, isHearted, isPublished, creatorName, recipePath } from "../../../lib/recipeUtils";
+import { recipeTitle, isOwner, isHearted, isPublished, creatorName, recipePath, formatCookTime, stepTimesTotal } from "../../../lib/recipeUtils";
 import { uploadImageToS3, getPlaceholderGradient, validateImage } from "../../../lib/imageUtils";
 import { sanitizeObject } from "../../../lib/sanitizer";
 import { normalizeTags } from "../../../lib/categories";
@@ -132,7 +132,7 @@ const RecipeModal = ({
         setIsSaving(true);
         try {
             // Sanitize recipe fields before saving
-            const sanitized = sanitizeObject(editedRecipe, ['title', 'ingredients', 'instructions', 'notes']);
+            const sanitized = sanitizeObject(editedRecipe, ['title', 'ingredients', 'instructions', 'notes', 'context']);
 
             const finalItem = {
                 ...sanitized,
@@ -364,6 +364,9 @@ const RecipeModal = ({
                         <EyeOff size={13} strokeWidth={2} /> Private — only you can see this
                     </p>
                 )}
+                {!isEditing && recipe.context && (
+                    <p className="modal-context">{recipe.context}</p>
+                )}
 
                 {/* Body */}
                 <div className="modal-body">
@@ -373,6 +376,12 @@ const RecipeModal = ({
                         )
                     ) : (
                         <>
+                            {formatCookTime(stepTimesTotal(recipe)) && (
+                                <p className="recipe-cook-time">
+                                    <Clock size={14} strokeWidth={2} /> About{" "}
+                                    {formatCookTime(stepTimesTotal(recipe))}
+                                </p>
+                            )}
                             <h3>Ingredients</h3>
                             <RecipeParts
                                 groups={parts.ingredients}
@@ -390,6 +399,19 @@ const RecipeModal = ({
 
                     {isEditing && isRecipeOwner && (
                         <>
+                            <h3>Context (shown above the recipe)</h3>
+                            <textarea
+                                className="edit-input-context"
+                                rows={3}
+                                value={editedRecipe.context ?? ""}
+                                placeholder="The story behind this recipe, the occasion, what makes it yours..."
+                                onChange={(e) =>
+                                    setEditedRecipe({
+                                        ...editedRecipe,
+                                        context: e.target.value,
+                                    })
+                                }
+                            />
                             <h3>Serving Size (approx.)</h3>
                             <input
                                 className="edit-input-servings"

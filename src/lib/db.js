@@ -31,7 +31,8 @@ export async function setHeart(recipeId, userId, on) {
     return apiSetHeart(recipeId, on);
 }
 
-/** Show or hide a recipe on Explore (owner only, enforced server-side) */
-export async function setPublished(recipeId, published) {
-    return apiSetPublished(recipeId, published);
+/** Show or hide a recipe on Explore (owner only, enforced server-side).
+    Optional context updates the creator's description alongside the flag. */
+export async function setPublished(recipeId, published, context) {
+    return apiSetPublished(recipeId, published, context);
 }

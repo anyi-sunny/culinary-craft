@@ -66,19 +66,36 @@ export function useRecipes() {
     }, []);
 
     // Publish/hide a recipe on Explore. Optimistic like hearts, since the
-    // owner sees the badge flip on the card they just clicked.
-    const togglePublish = useCallback(async (recipe, published) => {
+    // owner sees the badge flip on the card they just clicked. Publishing
+    // may carry an optional context/description update; hiding leaves the
+    // stored context alone.
+    const togglePublish = useCallback(async (recipe, published, context) => {
         const id = recipe.recipeId;
+        const prevContext = recipe.context;
         setRecipes((prev) =>
-            prev.map((r) => (r.recipeId === id ? { ...r, published } : r))
+            prev.map((r) =>
+                r.recipeId === id
+                    ? {
+                          ...r,
+                          published,
+                          ...(context !== undefined && {
+                              context: context || undefined,
+                          }),
+                      }
+                    : r
+            )
         );
         try {
-            await setPublished(id, published);
+            await setPublished(id, published, context);
             return true;
         } catch (err) {
             console.error("Publish toggle failed:", err);
             setRecipes((prev) =>
-                prev.map((r) => (r.recipeId === id ? { ...r, published: !published } : r))
+                prev.map((r) =>
+                    r.recipeId === id
+                        ? { ...r, published: !published, context: prevContext }
+                        : r
+                )
             );
             return false;
         }

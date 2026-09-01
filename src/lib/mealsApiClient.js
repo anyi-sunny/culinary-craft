@@ -48,3 +48,16 @@ export async function saveMeal(meal) {
 export async function deleteMeal(mealId) {
     await apiCall("DELETE", `/meals/${mealId}`);
 }
+
+/**
+ * Show or hide a meal on Explore (owner only, enforced server-side).
+ * Optional `context` updates the creator's description alongside the
+ * flag; leaving it undefined keeps the stored context (hiding never
+ * clears it). Returns the updated meal.
+ */
+export async function setMealPublished(mealId, published, context) {
+    const body = { published };
+    if (context !== undefined) body.context = context;
+    const result = await apiCall("PUT", `/meals/${mealId}/publish`, body);
+    return result.meal;
+}

@@ -21,3 +21,19 @@ export function scrollToTop() {
         window.scrollTo(0, 0);
     }
 }
+
+/**
+ * Freeze page scrolling while a fullscreen surface (Cook Mode) is open.
+ * Stopping Lenis makes it swallow wheel/touch everywhere EXCEPT inside
+ * elements marked data-lenis-prevent, so the surface's own scrollers keep
+ * working; the body overflow lock stops scrollbar dragging too.
+ */
+export function lockPageScroll() {
+    lenisInstance?.stop();
+    document.body.style.overflow = "hidden";
+}
+
+export function unlockPageScroll() {
+    lenisInstance?.start();
+    document.body.style.overflow = "";
+}

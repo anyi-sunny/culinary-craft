@@ -68,3 +68,36 @@ export function isPublished(recipe) {
 export function recipePath(recipe) {
     return `/recipe/${recipe?.slug || recipe?.recipeId}`;
 }
+
+/**
+ * "45 min" / "1 hr" / "1 hr 30 min" from a cookMinutes number, or null
+ * when the record has no estimate (older records until backfilled).
+ */
+export function formatCookTime(minutes) {
+    const mins = Number(minutes);
+    if (!Number.isFinite(mins) || mins <= 0) return null;
+    const h = Math.floor(mins / 60);
+    const m = Math.round(mins % 60);
+    if (h === 0) return `${m} min`;
+    if (m === 0) return `${h} hr`;
+    return `${h} hr ${m} min`;
+}
+
+/**
+ * Total estimated minutes for a recipe: the sum of its server-derived
+ * per-step times (stepTimes: [{name, gather, steps: [minutes...]}]),
+ * falling back to a legacy stored cookMinutes. Null when unknown.
+ */
+export function stepTimesTotal(recipe) {
+    const phases = recipe?.stepTimes;
+    if (Array.isArray(phases) && phases.length) {
+        let total = 0;
+        for (const phase of phases) {
+            total += Number(phase?.gather) || 0;
+            for (const s of phase?.steps || []) total += Number(s) || 0;
+        }
+        if (total > 0) return total;
+    }
+    const legacy = Number(recipe?.cookMinutes);
+    return Number.isFinite(legacy) && legacy > 0 ? legacy : null;
+}

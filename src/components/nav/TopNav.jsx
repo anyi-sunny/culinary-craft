@@ -16,10 +16,9 @@ const NAV_ITEMS = [
     {
         label: "Create",
         children: [
-            // admin: mid-rollout — locked and inert for non-admins.
             // The slide-by-slide meal builder; browsing meals lives in
-            // Recipe Book.
-            { label: "Multi-Course Meal", path: "/create-meal", admin: true },
+            // Recipe Book. Auth-gated: it drives the (paid) agent endpoints.
+            { label: "Multi-Course Meal", path: "/create-meal", auth: true },
             { label: "Build & Refine a Recipe", path: "/chat" },
             { label: "Upload & Save a Recipe", path: "/upload-recipe", auth: true },
         ],
@@ -29,7 +28,7 @@ const NAV_ITEMS = [
         children: [
             { label: "Explore", path: "/explore" },
             { label: "All", path: "/explore/all" },
-            { label: "Multi-Course Meals", path: "/multi-course-meal", admin: true },
+            { label: "Multi-Course Meals", path: "/multi-course-meal", auth: true },
             { label: "Saved", path: "/favorites", auth: true },
             { label: "My Creations", path: "/my-recipes", auth: true },
         ],
