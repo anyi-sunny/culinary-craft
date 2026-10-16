@@ -129,6 +129,13 @@
   letter-spacing: -0.01em;
 }
 
+/* The title is a real <a> (crawlable link) but must look like the card's
+   plain heading text. */
+.blog-card-title-link {
+  color: inherit;
+  text-decoration: none;
+}
+
 .blog-card-excerpt {
   flex: 1;
   margin: 0 0 16px;

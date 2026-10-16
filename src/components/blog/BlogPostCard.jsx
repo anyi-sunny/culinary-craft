@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Settings2, ArrowRight } from "lucide-react";
 import { getPlaceholderGradient } from "../../lib/imageUtils";
@@ -55,7 +56,17 @@ export default function BlogPostCard({ post, onOpen, onEdit }) {
 
             <div className="blog-card-body">
                 {date && <p className="blog-card-date">{date}</p>}
-                <h3 className="blog-card-title">{post.title}</h3>
+                {/* Real <a href> so crawlers can follow it; stopPropagation
+                    keeps the card's own onClick from double-navigating. */}
+                <h3 className="blog-card-title">
+                    <Link
+                        to={`/blog/${post.slug}`}
+                        className="blog-card-title-link"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {post.title}
+                    </Link>
+                </h3>
                 {post.excerpt && <p className="blog-card-excerpt">{post.excerpt}</p>}
                 <span className="blog-card-more">
                     Read post
