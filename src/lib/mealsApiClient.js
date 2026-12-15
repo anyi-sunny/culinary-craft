@@ -49,6 +49,11 @@ export async function deleteMeal(mealId) {
     await apiCall("DELETE", `/meals/${mealId}`);
 }
 
+/** Toggle saving (hearting) a meal, mirroring the recipe heart. */
+export async function setMealHeart(mealId, on) {
+    await apiCall("PUT", `/meals/${mealId}/heart`, { on });
+}
+
 /**
  * Show or hide a meal on Explore (owner only, enforced server-side).
  * Optional `context` updates the creator's description alongside the

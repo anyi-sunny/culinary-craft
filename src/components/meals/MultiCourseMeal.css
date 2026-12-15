@@ -253,6 +253,14 @@
   background: var(--accent);
   color: var(--on-accent);
 }
+.menu-heart.hearted {
+  border-color: var(--star);
+  color: var(--star);
+}
+.menu-heart:hover {
+  border-color: var(--star);
+  color: var(--star);
+}
 .menu-delete {
   border-color: rgba(179, 56, 61, 0.45);
   color: var(--danger);

@@ -9,6 +9,7 @@ Disallow: /inventory
 Disallow: /shopping-list
 Disallow: /meal-planner
 Disallow: /multi-course-meal
+Disallow: /meals/saved
 Disallow: /create-meal
 
 Sitemap: https://culinarycraft.sp-devs.com/sitemap.xml

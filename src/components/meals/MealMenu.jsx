@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import {
     ArrowLeft,
+    Bookmark,
     Check,
     ChefHat,
     ChevronDown,
@@ -17,7 +18,15 @@ import {
     Undo2,
     X,
 } from "lucide-react";
-import { saveMeal, setMealPublished, deleteMeal } from "../../lib/mealsApiClient";
+import { useAuthenticator } from "@aws-amplify/ui-react";
+import {
+    saveMeal,
+    setMealPublished,
+    setMealHeart,
+    deleteMeal,
+} from "../../lib/mealsApiClient";
+import { useAuthModal } from "../auth/authModalContext";
+import { isHearted, heartedByList } from "../../lib/recipeUtils";
 import { saveRecipe } from "../../lib/db";
 import { invokeAgent } from "../../lib/agentApiClient";
 import {
@@ -100,6 +109,33 @@ export default function MealMenu({
     const [deleteError, setDeleteError] = useState("");
     // The Add flow: the foot dropdown, the pending (green-tinted) draft
     // addition, and its approve state.
+    // Saving (hearting) a meal — works for any logged-in viewer, exactly
+    // like recipe bookmarks; guests get the login prompt.
+    const { user } = useAuthenticator((ctx) => [ctx.user]);
+    const viewerId = user?.userId || null;
+    const { requireLogin } = useAuthModal();
+    const hearted = isHearted(meal, viewerId);
+    const toggleMealHeart = async () => {
+        if (!viewerId) {
+            requireLogin();
+            return;
+        }
+        const on = !hearted;
+        const set = new Set(heartedByList(meal));
+        if (on) set.add(viewerId);
+        else set.delete(viewerId);
+        const next = { ...meal, heartedBy: [...set] };
+        setMeal(next);
+        onUpdated?.(next);
+        try {
+            await setMealHeart(meal.mealId, on);
+        } catch (err) {
+            console.error("Meal heart toggle failed:", err);
+            setMeal(meal);
+            onUpdated?.(meal);
+        }
+    };
+
     const [showMealCook, setShowMealCook] = useState(false);
     const [addDropOpen, setAddDropOpen] = useState(false);
     const addDropRef = useRef(null);
@@ -648,6 +684,18 @@ export default function MealMenu({
                                 Delete
                             </button>
                         )}
+                        <button
+                            className={`menu-undo menu-heart${hearted ? " hearted" : ""}`}
+                            title={hearted ? "Remove from saved" : "Save this meal"}
+                            onClick={toggleMealHeart}
+                        >
+                            <Bookmark
+                                size={14}
+                                strokeWidth={2}
+                                fill={hearted ? "currentColor" : "none"}
+                            />
+                            {hearted ? "Saved" : "Save"}
+                        </button>
                     </div>
                     <button
                         className="menu-close"

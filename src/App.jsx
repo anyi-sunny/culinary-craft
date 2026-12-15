@@ -55,7 +55,9 @@ function AnimatedRoutes() {
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/shopping-list" element={<ShoppingList />} />
         <Route path="/meal-planner" element={<MealPlanner />} />
-        <Route path="/multi-course-meal" element={<MultiCourseMeal />} />
+        <Route path="/multi-course-meal" element={<MultiCourseMeal mode="mine" />} />
+        <Route path="/meals/all" element={<MultiCourseMeal mode="all" />} />
+        <Route path="/meals/saved" element={<MultiCourseMeal mode="saved" />} />
         <Route path="/create-meal" element={<CreateMeal />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/chef/:username" element={<PublicProfile />} />

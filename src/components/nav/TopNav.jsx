@@ -27,10 +27,15 @@ const NAV_ITEMS = [
         label: "Recipe Book",
         children: [
             { label: "Explore", path: "/explore" },
+            // heading entries are non-clickable section labels.
+            { label: "Recipes", heading: true },
             { label: "All", path: "/explore/all" },
-            { label: "Multi-Course Meals", path: "/multi-course-meal", auth: true },
             { label: "Saved", path: "/favorites", auth: true },
-            { label: "My Creations", path: "/my-recipes", auth: true },
+            { label: "My Recipes", path: "/my-recipes", auth: true },
+            { label: "Multi-Recipe Meals", heading: true },
+            { label: "All", path: "/meals/all" },
+            { label: "Saved", path: "/meals/saved", auth: true },
+            { label: "My Meals", path: "/multi-course-meal", auth: true },
         ],
     },
     // preview: guests may visit — the page renders a read-only example with
@@ -259,10 +264,20 @@ export default function TopNav({ title = "Culinary Craft", overlay = false }) {
                                                     transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                                                 >
                                                     {item.children.map((child) => {
+                                                        if (child.heading) {
+                                                            return (
+                                                                <span
+                                                                    key={`h-${child.label}`}
+                                                                    className="nav-dropdown-heading"
+                                                                >
+                                                                    {child.label}
+                                                                </span>
+                                                            );
+                                                        }
                                                         const locked = isAdminLocked(child) || (child.auth && !isAuthed);
                                                         return (
                                                             <button
-                                                                key={child.label}
+                                                                key={`${child.label}-${child.path}`}
                                                                 className={`nav-dropdown-item${isChildActive(child) ? " active" : ""}${isAdminLocked(child) ? " nav-inert" : ""}`}
                                                                 onClick={() => go(child)}
                                                             >
@@ -356,10 +371,20 @@ export default function TopNav({ title = "Culinary Craft", overlay = false }) {
                                                             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                                                         >
                                                             {item.children.map((child) => {
+                                                                if (child.heading) {
+                                                                    return (
+                                                                        <span
+                                                                            key={`h-${child.label}`}
+                                                                            className="drawer-subheading"
+                                                                        >
+                                                                            {child.label}
+                                                                        </span>
+                                                                    );
+                                                                }
                                                                 const locked = isAdminLocked(child) || (child.auth && !isAuthed);
                                                                 return (
                                                                     <button
-                                                                        key={child.label}
+                                                                        key={`${child.label}-${child.path}`}
                                                                         className={`drawer-link drawer-sublink${isChildActive(child) ? " active" : ""}${isAdminLocked(child) ? " nav-inert" : ""}`}
                                                                         onClick={() => go(child)}
                                                                     >
