@@ -51,9 +51,17 @@ const clearChatCache = () => {
     try { localStorage.removeItem(CHAT_CACHE_KEY); } catch { /* ignore */ }
 };
 
-// The backend now returns clean, user-safe error strings; surface them as-is.
-const formatAgentError = (error) =>
-    error?.message || 'Failed to process your request. Please try again.';
+// Temporary: the Claude API credits ran out, so any failure other than a
+// login (401) or user-quota (429) error shows an out-of-credits notice.
+const OUT_OF_CREDITS_MESSAGE =
+    'I ran out of money for Claude credits and will update this app in the coming weeks!';
+
+const formatAgentError = (error) => {
+    if (error?.status === 401 || error?.status === 429) {
+        return error.message || 'Failed to process your request. Please try again.';
+    }
+    return OUT_OF_CREDITS_MESSAGE;
+};
 
 // Defensive save-time normalizer: every non-empty line in the stored flat
 // fields should be a "- " item, except the "For the <component>:" section

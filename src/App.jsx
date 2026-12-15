@@ -20,6 +20,7 @@ import Profile from './components/profile/Profile';
 import PublicProfile from './components/profile/PublicProfile';
 import { ProfileProvider } from './components/profile/ProfileProvider';
 import Footer from './components/Footer';
+import PausedNotice from './components/PausedNotice';
 import SmoothScroll from './components/SmoothScroll';
 import { scrollToTop } from './lib/lenis';
 import './App.css';
@@ -70,6 +71,7 @@ function App() {
         <SmoothScroll>
           <AnimatedRoutes />
           <Footer />
+          <PausedNotice />
         </SmoothScroll>
       </ProfileProvider>
     </Router>

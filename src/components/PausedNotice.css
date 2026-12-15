@@ -1,0 +1,36 @@
+.paused-notice-overlay {
+  z-index: var(--z-modal-content);
+}
+
+.paused-notice {
+  max-width: 460px;
+  padding: 36px 32px 28px;
+  text-align: center;
+  gap: 14px;
+}
+
+.paused-notice-title {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 500;
+  margin: 0;
+  color: var(--text);
+}
+
+.paused-notice-message {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.paused-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.paused-notice-actions .btn {
+  text-decoration: none;
+}
